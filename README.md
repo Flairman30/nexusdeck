@@ -246,10 +246,10 @@ cambia el indicador de salida activa y si efectivamente se oye cada destino.
   (también admite X.Y.Z); no interpreta etiquetas de pre-release.
 - Comprueba al iniciar y cada seis horas mientras Decky esté activo,
   además de la búsqueda manual (caché breve para evitar abuso).
-- Esta versión se entrega sin repositorio oficial porque su dirección
-  está pendiente. En Actualizaciones escribe propietario/repositorio o
-  https://github.com/propietario/repositorio y guarda. El ajuste se conserva.
-  No se conecta a GitHub hasta que exista un repositorio configurado.
+- Esta distribución 0.3.1 usa el repositorio oficial
+  https://github.com/Flairman30/nexusdeck, configurado en package.json.
+  Las versiones de prueba se publican como pre-release y pueden descargarse
+  manualmente; el buscador sigue mostrando únicamente Releases estables.
 - Al empaquetar para distribución pública, el desarrollador puede definir
   update_repository en package.json con su propio repositorio. Ese valor
   tiene prioridad sobre cualquier configuración local y no se puede
