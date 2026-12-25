@@ -1,0 +1,37 @@
+name: Package NexusDeck release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to package
+        required: true
+        default: v0.3.1-test
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: Build and validate installable ZIP
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          git archive --format=zip --prefix=NexusDeck/ --output="NexusDeck-${TAG}.zip" HEAD LICENSE NOTICE-Nexus.md NOTICE-ds-bridge-MIT.txt NOTICE-upstream.txt README.md main.py package.json plugin.json dist tests
+          unzip -t "NexusDeck-${TAG}.zip"
+      - name: Attach package to existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" "NexusDeck-${TAG}.zip" --repo "$GITHUB_REPOSITORY"
