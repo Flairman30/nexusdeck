@@ -37,7 +37,7 @@ class Updates(unittest.TestCase):
     def test_no_repo_no_network_persist_and_manual_check(self):
         async def run(path):
             expected=main.release_result('example/NexusDeck','0.2.6',release('v0.2.10'))
-            with patch.object(main,'audio_settings_path',return_value=path),patch.object(main,'scan',return_value=[]),patch.object(main,'fetch_latest_release',return_value=expected) as fetch:
+            with patch.object(main,'package_metadata',return_value={'version':'0.3.1'}),patch.object(main,'audio_settings_path',return_value=path),patch.object(main,'scan',return_value=[]),patch.object(main,'fetch_latest_release',return_value=expected) as fetch:
                 p=main.Plugin();await p._main()
                 try:
                     self.assertFalse((await p.check_updates())['ok'])
