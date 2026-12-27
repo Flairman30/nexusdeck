@@ -32,12 +32,16 @@ class Updates(unittest.TestCase):
             self.assertEqual(request.full_url,'https://api.github.com/repos/example/NexusDeck/releases/latest')
             self.assertEqual(opener.open.call_args.kwargs['timeout'],8)
             for code in (404,403,429):
-                opener.open.side_effect=urllib.error.HTTPError(request.full_url,code,'error',{},None)
-                with self.assertRaises(RuntimeError): main.fetch_latest_release('example/NexusDeck','0.2.6')
+                err=urllib.error.HTTPError(request.full_url,code,'error',{},io.BytesIO(b''))
+                opener.open.side_effect=err
+                try:
+                    with self.assertRaises(RuntimeError): main.fetch_latest_release('example/NexusDeck','0.2.6')
+                finally:
+                    err.close()
     def test_no_repo_no_network_persist_and_manual_check(self):
         async def run(path):
             expected=main.release_result('example/NexusDeck','0.2.6',release('v0.2.10'))
-            with patch.object(main,'package_metadata',return_value={'version':'0.3.1'}),patch.object(main,'audio_settings_path',return_value=path),patch.object(main,'scan',return_value=[]),patch.object(main,'fetch_latest_release',return_value=expected) as fetch:
+            with patch.object(main,'package_metadata',return_value={'version':'0.3.2'}),patch.object(main,'audio_settings_path',return_value=path),patch.object(main,'scan',return_value=[]),patch.object(main,'fetch_latest_release',return_value=expected) as fetch:
                 p=main.Plugin();await p._main()
                 try:
                     self.assertFalse((await p.check_updates())['ok'])

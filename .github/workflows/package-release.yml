@@ -5,7 +5,7 @@ on:
       tag:
         description: Existing release tag to package
         required: true
-        default: v0.3.1-test
+        default: v0.3.2
         type: string
 
 permissions:
@@ -22,13 +22,19 @@ jobs:
         with:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
+      - name: Run unit and UI tests
+        run: |
+          set -euo pipefail
+          DECKY_PLUGIN_SETTINGS_DIR="$(mktemp -d)" python3 -m unittest discover -s tests -v
+          node --check dist/index.js
+          node tests/test_ui.js
       - name: Build and validate installable ZIP
         env:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
-          git archive --format=zip --prefix=NexusDeck/ --output="NexusDeck-${TAG}.zip" HEAD LICENSE NOTICE-Nexus.md NOTICE-ds-bridge-MIT.txt NOTICE-upstream.txt README.md main.py package.json plugin.json dist tests
+          git archive --format=zip --prefix=NexusDeck/ --output="NexusDeck-${TAG}.zip" HEAD LICENSE NOTICE-Nexus.md NOTICE-ds-bridge-MIT.txt NOTICE-upstream.txt README.md main.py package.json plugin.json dist
           unzip -t "NexusDeck-${TAG}.zip"
       - name: Attach package to existing release
         env:

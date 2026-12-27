@@ -216,6 +216,18 @@ def write(fd, packet):
     if os.write(fd, packet) != len(packet):
         raise OSError('Escritura HID incompleta.')
 
+def write_with_timeout(fd, packet, timeout):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            write(fd, packet)
+            return
+        except BlockingIOError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            select.select([], [fd], [], min(remaining, 0.01))
+
 def open_device(path):
     if not isinstance(path, str) or not re.fullmatch(r'/dev/hidraw\d+', path):
         raise ValueError('Dispositivo inválido.')
@@ -480,7 +492,7 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
             route='headphones' if state else 'speaker'
             volume=route_volumes(route) if route_volumes else (8 if state else volume)
         volume=safe_volume(route,route_volumes(route) if route_volumes else volume)
-        write(fd, audio_control(True, volume, preserve_led, route))
+        write_with_timeout(fd, audio_control(True, volume, preserve_led, route), 0.05)
         armed = True
         if route_report: route_report(route,volume)
         if report: report('Audio activo ('+('audífonos' if route=='headphones' else 'parlante')+'): '+(capture.source if capture else 'tono de prueba'))
@@ -502,20 +514,23 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
                     target='headphones' if state else 'speaker'
                     if target!=route:
                         # Silence both outputs before changing routing; keep capture running.
-                        write(fd,audio_control(True,0,preserve_led,route))
+                        write_with_timeout(fd,audio_control(True,0,preserve_led,route), 0.05)
                         route=target
                         volume=safe_volume(route,route_volumes(route) if route_volumes else (8 if state else 18))
-                        write(fd,audio_control(True,volume,preserve_led,route))
+                        write_with_timeout(fd,audio_control(True,volume,preserve_led,route), 0.05)
                         if route_report: route_report(route,volume)
                         if report: report('Audio activo: '+('audífonos conectados' if state else 'parlante del mando'))
             if (volume_reader or route_volumes) and time.monotonic() >= next_volume_at:
                 new_volume = safe_volume(route,route_volumes(route) if route_volumes else volume_reader())
                 if new_volume != volume:
-                    write(fd, audio_control(True, new_volume, preserve_led, route))
+                    write_with_timeout(fd, audio_control(True, new_volume, preserve_led, route), 0.05)
                     volume = new_volume
                     if route_report: route_report(route,volume)
                     next_volume_at = time.monotonic()+.25
-            write(fd, audio_packet(counter, frames, route))
+            try:
+                write_with_timeout(fd, audio_packet(counter, frames, route), 0.02)
+            except BlockingIOError:
+                pass  # skip one congested BT frame rather than tearing down the stream
             counter += 4
             deadline = max(deadline + 0.016, time.monotonic())
             stop.wait(max(0, deadline-time.monotonic()))
@@ -528,7 +543,7 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
             except OSError: pass
         if fd is not None:
             try:
-                if armed: write(fd, audio_control(False, 0))
+                if armed: write_with_timeout(fd, audio_control(False, 0), 0.05)
             except OSError: pass
             finally: os.close(fd)
         enc.close()
@@ -741,7 +756,7 @@ class BridgeSession:
 
     def send_output(self,report):
         packet=bridge_output(report)
-        if packet: write(self.hid,packet)
+        if packet: write_with_timeout(self.hid,packet,0.02)
 
     def handle(self,ev):
         if len(ev)<4: raise OSError('Evento UHID incompleto.')
@@ -861,6 +876,8 @@ class Backend:
     async def _main(self):
         self.task = None
         self.stop_event = threading.Event()
+        self.effect_active = False
+        self.effect_stop = asyncio.Event()
         self.message = 'Listo. Conecta un mando Sony.'
         self.lock = asyncio.Lock()
         self.leds = {}
@@ -905,6 +922,7 @@ class Backend:
         self.update_task=asyncio.create_task(self._update_loop())
 
     async def _unload(self):
+        self.effect_stop.set()
         self.update_task.cancel()
         try: await self.update_task
         except asyncio.CancelledError: pass
@@ -1030,6 +1048,7 @@ class Backend:
         self.bridge_task=None
 
     async def _reconcile_bridge(self,d):
+        if self.effect_active: return
         session=self.bridge_session
         if session and (self.bridge_mode!='bridge' or not d or session.device['key']!=d['key'] or session.device['id']!=d['id'] or self.bridge_task.done()):
             if self.managed_signature: await self._stop_stream_locked()
@@ -1080,7 +1099,8 @@ class Backend:
             except (OSError,ValueError) as e: return {'ok':False,'message':short_error(e)}
 
     async def _reconcile_audio(self,d):
-        # Called only under self.lock. Never interrupts an explicit test tone.
+        # Called only under self.lock. Never interrupts an explicit test tone or effect.
+        if self.effect_active: return
         if self.task and not self.task.done() and self.managed_signature is None: return
         route=desired_audio_route(self.auto_jack,self.speaker_on,self.jack_state) if d else None
         source,compat=self.policy_source,self.policy_compat
@@ -1184,14 +1204,14 @@ class Backend:
                 for key in list(self.applied):
                     if key not in present: self.applied.pop(key,None)
                 for d in devices:
-                    if not d['writable'] or (self.task and not self.task.done() and d['id']==self.audio_device): continue
+                    if self.effect_active or not d['writable'] or (self.task and not self.task.done() and d['id']==self.audio_device): continue
                     settings=self._settings(d)
                     if settings['mode']=='auto': continue
                     try: self._apply_led(d,settings)
                     except (OSError,RuntimeError,ValueError): self.applied.pop(d['key'],None)
 
     async def status(self):
-        devices=scan()
+        devices=await asyncio.to_thread(scan)
         for d in devices: d['led']=self._settings(d)
         active=bool(self.task and not self.task.done())
         return {'devices':devices, 'active':active, 'message':self.message,
@@ -1202,6 +1222,8 @@ class Backend:
         if mode not in ('auto','manual','battery') or not valid_rgb(rgb) or type(brightness) is not int or not 0<=brightness<=100:
             return {'ok':False,'message':'Configuración LED inválida.'}
         async with self.lock:
+            if self.effect_active:
+                return {'ok':False,'message':'Espera a que termine la prueba de efecto.'}
             d=next((d for d in scan() if d['id']==device),None)
             if not d: return {'ok':False,'message':'Mando desconectado.'}
             if self._bridge_active() and self.bridge_session.device['key']==d['key']: return {'ok':False,'message':'El Bridge controla la iluminación.'}
@@ -1217,7 +1239,7 @@ class Backend:
 
     async def diagnostics(self):
         report={}
-        devices=scan(report)
+        devices=await asyncio.to_thread(scan,report)
         return {'message':f"HID: {report['nodes']} nodos; /dev: {report['dev_nodes']}; identificados: {report['identified']}; Sony: {len(devices)} (BT: {sum(d['transport']=='Bluetooth' for d in devices)}, USB: {sum(d['transport']=='USB' for d in devices)}); Bridge excluido: {report['bridge_hidden']}.",
                 'devices':devices}
 
@@ -1229,10 +1251,16 @@ class Backend:
             return {'sources':[],'message':short_error(e)}
 
     async def effect(self, device, action, value=0):
+        fd = None
+        bt = False
+        pid = None
+        reset = None
         async with self.lock:
             if self._bridge_active(): return {'ok':False,'message':'El Bridge controla los efectos.'}
             if self.task and not self.task.done():
                 return {'ok':False,'message':'Detén el audio antes de probar efectos.'}
+            if self.effect_active:
+                return {'ok':False,'message':'Ya hay una prueba de efecto en curso.'}
             try:
                 if action not in ('rumble','trigger') or type(value) is not int or not 0<=value<=100:
                     raise ValueError('Efecto o intensidad inválido.')
@@ -1240,15 +1268,31 @@ class Backend:
                 bt=d['transport']=='Bluetooth'; pid=d['pid']
                 kwargs={'rumble':(value,value)} if action=='rumble' else {'trigger':value}
                 reset={'rumble':(0,0)} if action=='rumble' else {'trigger':0}
-                try:
-                    write(fd,feedback_packet(pid,bt,**kwargs))
-                    await asyncio.sleep(1 if action=='rumble' else 3)
-                finally:
-                    try: write(fd,feedback_packet(pid,bt,**reset))
-                    except (OSError,ValueError): pass
-                    finally: os.close(fd)
-                return {'ok':True,'message':'Reporte enviado. Confirma el efecto en el mando.'}
-            except Exception as e: return {'ok':False,'message':str(e)}
+                write(fd,feedback_packet(pid,bt,**kwargs))
+                self.effect_active=True
+                self.effect_stop=asyncio.Event()
+                stop_event=self.effect_stop
+            except Exception as e:
+                if fd is not None:
+                    try: os.close(fd)
+                    except OSError: pass
+                return {'ok':False,'message':str(e)}
+        try:
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=1 if action=='rumble' else 3)
+            except asyncio.TimeoutError:
+                pass
+            return {'ok':True,'message':'Reporte enviado. Confirma el efecto en el mando.'}
+        except Exception as e:
+            return {'ok':False,'message':str(e)}
+        finally:
+            try:
+                write_with_timeout(fd,feedback_packet(pid,bt,**reset),0.05)
+            except (OSError,ValueError): pass
+            finally:
+                try: os.close(fd)
+                except OSError: pass
+                self.effect_active=False
 
     async def set_audio_volume(self,volume,route=None):
         route=route or self.audio_route
@@ -1265,11 +1309,15 @@ class Backend:
             return self._start_audio_locked(device,volume,live,source,compatibility,route,gain,speaker_volume,headphone_volume)
 
     def _start_audio_locked(self,device,volume,live=False,source='@DEFAULT_MONITOR@',compatibility=False,route='speaker',gain=100,speaker_volume=None,headphone_volume=None,managed_signature=None):
+        if self.effect_active: return {'ok':False,'message':'Espera a que termine la prueba de efecto.'}
         if self.task and not self.task.done(): return {'ok':False,'message':'Ya se está enviando audio.'}
         if type(volume) is not int or not 0<=volume<=(HEADPHONE_MAX if route=='headphones' else SPEAKER_MAX) or type(live) is not bool or type(compatibility) is not bool or not valid_source(source):
             return {'ok':False,'message':'Parámetros de audio inválidos.'}
         if route not in ('speaker','headphones','auto') or type(gain) is not int or gain!=100:
             return {'ok':False,'message':'Salida o amplificación inválida.'}
+        for r,v in (('speaker',speaker_volume),('headphones',headphone_volume)):
+            if v is not None and (type(v) is not int or v!=safe_volume(r,v)):
+                return {'ok':False,'message':'Volumen inválido.'}
         d=next((d for d in scan() if d['id']==device and d['speaker']),None)
         if not d: return {'ok':False,'message':'Conecta un DS4 V2 por Bluetooth.'}
         if not d['writable']: return {'ok':False,'message':'Sin permisos de escritura HID.'}
@@ -1277,9 +1325,6 @@ class Backend:
             return {'ok':False,'message':'El mando cambió.'}
         self.stop_event=threading.Event()
         stop_event=self.stop_event
-        for r,v in (('speaker',speaker_volume),('headphones',headphone_volume)):
-            if v is not None and (type(v) is not int or v!=safe_volume(r,v)):
-                return {'ok':False,'message':'Volumen inválido.'}
         if route!='auto': self.route_volumes[route]=safe_volume(route,volume)
         if speaker_volume is not None: self.route_volumes['speaker']=speaker_volume
         if headphone_volume is not None: self.route_volumes['headphones']=headphone_volume
@@ -1308,7 +1353,7 @@ class Backend:
 
     async def stop_audio(self):
         async with self.lock:
-            if self.bridge_mode=='bridge':
+            if self._bridge_active():
                 return {'ok':False,'message':'Selecciona Bluetooth normal para detener el audio del Bridge.'}
             self.auto_jack=False
             self.speaker_on=False

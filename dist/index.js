@@ -21,6 +21,7 @@
     const [ledOpen,setLedOpen]=R.useState(false);
     const [effectsOpen,setEffectsOpen]=R.useState(false);
     const initialized=R.useRef(false);
+    const refreshing=R.useRef(false);
     const volumeQueue=R.useRef(Promise.resolve());
     const [strength,setStrength]=R.useState(35);
     const [rgb,setRGB]=R.useState([25,110,240]);
@@ -36,11 +37,11 @@
     const [repoOpen,setRepoOpen]=R.useState(false);
     const [updateBusy,setUpdateBusy]=R.useState(false);
     const [updateMessage,setUpdateMessage]=R.useState("");
-    const refresh=async()=>{try{
+    const refresh=async()=>{if(refreshing.current)return;refreshing.current=true;try{
       const d=await call("status");if(!Array.isArray(d?.devices))throw new Error("Respuesta de detección inválida");setData(d);setLoaded(true);setBackendError("");
       if(!initialized.current){initialized.current=true;setSpeakerVolume(toPercent(d.route_volumes?.speaker??18));setHeadphoneVolume(toPercent(d.route_volumes?.headphones??8));setSource(d.policy_source||"@DEFAULT_MONITOR@");setCompat(!!d.policy_compat);setRepoText(d.updates?.repository||"");}
       setSelected(old=>d.devices.some(x=>x.id===old)?old:(d.policy_device||d.devices[0]?.id||""));
-    }catch(e){setBackendError(String(e));}};
+    }catch(e){setBackendError(String(e));}finally{refreshing.current=false;}};
     R.useEffect(()=>{refresh();const timer=setInterval(refresh,1000);return()=>clearInterval(timer);},[]);
     const device=data.devices.find(x=>x.id===selected);
     const mode=device?.led?.mode||"auto";
@@ -83,7 +84,7 @@
     const policyHere=data.policy_device===selected||(!data.policy_device&&speaker);
     const jackLabel=data.jack_connected===true?"Audífonos conectados":data.jack_connected===false?"Sin audífonos":"Esperando estado del jack";
     const audioLabel=activeHere?(data.audio_route==="headphones"?"Audífonos activos":"Parlante activo"):(data.auto_jack&&speaker?"Audio en espera":"Audio desactivado");
-    const updates=data.updates||{current:"0.3.1",state:"unconfigured",repository:"",message:"Configura el repositorio público de GitHub."};
+    const updates=data.updates||{current:"0.3.2",state:"unconfigured",repository:"",message:"Configura el repositorio público de GitHub."};
     const updateAction=async(method,args={})=>{
       setUpdateBusy(true);setUpdateMessage("");
       try{
@@ -159,7 +160,7 @@
           toggle("Compatibilidad antigua",compat,v=>{setCompat(v);configure({compatibility:v});},busy||data.active),
           button("Probar tono en parlante",()=>testTone("speaker"),!enabled||!speaker||data.active),
           button("Probar tono en audífonos",()=>testTone("headphones"),!enabled||!speaker||data.active),
-          button("Detener todo el audio",()=>run("stop_audio"),busy||bridgeRequested||(!data.active&&!data.auto_jack&&!data.speaker_on)),
+          button("Detener todo el audio",()=>run("stop_audio"),busy||bridge.active||(!data.active&&!data.auto_jack&&!data.speaker_on)),
           button("Actualizar mandos",refresh,busy),
           button("Diagnóstico de detección",()=>run("diagnostics"),busy)
         )

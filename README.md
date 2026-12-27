@@ -1,4 +1,4 @@
-# Nexus Deck 0.3.1 — versión de prueba
+# Nexus Deck 0.3.2
 Adaptación independiente de DS4Windows Nexus para SteamOS, en formato de
 plugin de Decky Loader. No es una distribución oficial de EmuCores, Sony, Valve
 ni Decky. Código GPL-3.0-or-later; se preservan avisos del proyecto original.
@@ -80,7 +80,8 @@ Referencia de estructura: https://github.com/SteamDeckHomebrew/decky-plugin-temp
   de /run/user ni de PipeWire para intentar resolverlo.
 
 Para actualizar, detén el audio, desinstala la versión anterior desde Decky,
-instala el ZIP 0.2.6 y abre el plugin. Verifica que el panel diga 0.2.6.
+instala el ZIP de la nueva versión y abre el plugin. Verifica la versión
+mostrada en la cabecera del panel.
 
 ## Novedades 0.2.0 (22 de diciembre de 2026)
 - **Control del juego:** modo predeterminado. El plugin deja de enviar sus
@@ -167,8 +168,10 @@ y duplicación del audio del sistema al parlante. Conservamos esa ruta.
   la documentación pública DS4-USB de psdevwiki y el formato BT del driver
   hid-playstation de Linux. No registra botones ni modifica su entrada.
 - Cambia entre destinos 0x02 y 0x24 con una confirmación estable del estado
-  del jack y silenciamiento antes de enviar el nuevo ajuste. No reinicia
-  la captura PCM. Los volúmenes de cada destino se mantienen por separado.
+  del jack y silenciamiento antes de enviar el nuevo ajuste. En el flujo
+  directo de 0.2.3 no reinicia la captura PCM; en la política en segundo
+  plano añadida desde 0.2.5 la conmutación detiene y reinicia el trabajador
+  de audio y su captura. Los volúmenes de cada destino se mantienen por separado.
 - Si el indicador no está disponible o se pierde, detiene la transmisión
   con un mensaje: selecciona el modo manual. Si hay incompatibilidad física
   con el jack, sigue disponible el modo parlante anterior.
@@ -246,7 +249,7 @@ cambia el indicador de salida activa y si efectivamente se oye cada destino.
   (también admite X.Y.Z); no interpreta etiquetas de pre-release.
 - Comprueba al iniciar y cada seis horas mientras Decky esté activo,
   además de la búsqueda manual (caché breve para evitar abuso).
-- Esta distribución 0.3.1 usa el repositorio oficial
+- Esta distribución 0.3.2 usa el repositorio oficial
   https://github.com/Flairman30/nexusdeck, configurado en package.json.
   Las versiones de prueba se publican como pre-release y pueden descargarse
   manualmente; el buscador sigue mostrando únicamente Releases estables.
@@ -327,3 +330,23 @@ se reconecta el mando o transcurre el intervalo de reintento de 30 segundos.
   el mando ya está conectado.
 - Prueba de regresión con nodos UHID simulados: fallaba con 0.3.0 y funciona
   con 0.3.1. No se ha verificado con hardware físico.
+
+## Versión 0.3.2 — estabilidad, concurrencia y flujo de release
+- **Escrituras HID no bloqueantes:** nuevo helper `write_with_timeout()` con
+  reintento acotado ante `BlockingIOError` para comandos de control, Bridge y
+  reset de efectos; las tramas de audio congestionadas puntualmente se omiten
+  en lugar de abortar la transmisión.
+- **Concurrencia de efectos:** `effect()` libera `self.lock` durante la espera
+  de vibración o gatillos y protege conflictos con `effect_active` y
+  `effect_stop`, permitiendo cancelación limpia al descargar el plugin.
+- **Detener audio en respaldo Bridge:** `stop_audio()` y el botón de la
+  interfaz solo se bloquean cuando el Bridge está realmente activo, no cuando
+  está en Bluetooth de respaldo.
+- **Event loop e interfaz:** `status()` y `diagnostics()` ejecutan `scan()` en
+  un hilo de trabajo; `refresh()` evita llamadas `status` solapadas; la
+  validación de volúmenes en `_start_audio_locked()` ocurre antes de reemplazar
+  `stop_event`.
+- **Empaquetado y pruebas:** el workflow de release ejecuta `unittest`,
+  `node --check dist/index.js` y `node tests/test_ui.js` antes de empaquetar,
+  y excluye `tests/` del ZIP instalable. Se añaden pruebas de estabilidad y se
+  eliminan `ResourceWarning` de `test_updates.py`.
