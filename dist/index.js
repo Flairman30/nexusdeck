@@ -92,7 +92,7 @@
     const policyHere=data.policy_device===selected||(!data.policy_device&&speaker);
     const jackLabel=data.jack_connected===true?"Audífonos conectados":data.jack_connected===false?"Sin audífonos":"Esperando estado del jack";
     const audioLabel=activeHere?(data.audio_route==="headphones"?"Audífonos activos":"Parlante activo"):(data.auto_jack&&speaker?"Audio en espera":"Audio desactivado");
-    const updates=data.updates||{current:"0.3.5",state:"unconfigured",repository:"",message:"Configura el repositorio público de GitHub."};
+    const updates=data.updates||{current:"0.3.6",state:"unconfigured",repository:"",message:"Configura el repositorio público de GitHub."};
     const updateAction=async(method,args={})=>{
       setUpdateBusy(true);setUpdateMessage("");
       try{

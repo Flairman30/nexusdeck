@@ -2,6 +2,9 @@
 
 Historial completo de versiones de Nexus Deck.
 
+## Versión 0.3.6 — keepalive de audio frente a vibración
+- **Keepalive de `audio_control` (`0x11` / `0xf0`) cada 200 ms:** reafirma la salida de audio activa durante transmisión en vivo sin tocar la vibración ni el LED del juego, mitigando cortes cuando Steam Input / `hid-playstation` envía ráfagas de vibración.
+
 ## Versión 0.3.5 — corrección de silencio de Steam Deck con audífonos
 - **Sink virtual `Nexus_Deck_Silent`:** corrige *Silenciar Steam Deck con audífonos* usando `module-null-sink` en lugar de mutear `@DEFAULT_SINK@`, de modo que los parlantes de la Steam Deck quedan en silencio mientras `parec` sigue capturando el 100% del audio para los audífonos del mando. Al detener o desconectar, restaura la salida original automáticamente.
 

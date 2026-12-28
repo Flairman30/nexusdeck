@@ -574,6 +574,7 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
         if report: report('Audio activo ('+('audífonos' if route=='headphones' else 'parlante')+'): '+(capture.source if capture else 'tono de prueba'))
         counter = 0
         next_volume_at = 0
+        next_keepalive_at = time.monotonic() + 0.2
         deadline = time.monotonic()
         while not stop.is_set() and (live or counter < 500):
             if capture:
@@ -596,6 +597,7 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
                         route=target
                         volume=safe_volume(route,route_volumes(route) if route_volumes else (8 if state else 18))
                         write_with_timeout(fd,audio_control(True,volume,preserve_led,route), 0.05)
+                        next_keepalive_at = time.monotonic() + 0.2
                         if route_report: route_report(route,volume)
                         if report: report('Audio activo: '+('audífonos conectados' if state else 'parlante del mando'))
             if (volume_reader or route_volumes) and time.monotonic() >= next_volume_at:
@@ -603,8 +605,15 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
                 if new_volume != volume:
                     write_with_timeout(fd, audio_control(True, new_volume, preserve_led, route), 0.05)
                     volume = new_volume
+                    next_keepalive_at = time.monotonic() + 0.2
                     if route_report: route_report(route,volume)
                     next_volume_at = time.monotonic()+.25
+            if live and time.monotonic() >= next_keepalive_at:
+                try:
+                    write_with_timeout(fd, audio_control(True, volume, True, route), 0.02)
+                except BlockingIOError:
+                    pass
+                next_keepalive_at = time.monotonic() + 0.2
             try:
                 write_with_timeout(fd, audio_packet(counter, frames, route), 0.02)
             except BlockingIOError:
