@@ -18,11 +18,13 @@
     const [speakerVolume,setSpeakerVolume]=R.useState(23);
     const [headphoneVolume,setHeadphoneVolume]=R.useState(10);
     const [advanced,setAdvanced]=R.useState(false);
+    const [bridgeOpen,setBridgeOpen]=R.useState(false);
     const [ledOpen,setLedOpen]=R.useState(false);
     const [effectsOpen,setEffectsOpen]=R.useState(false);
     const initialized=R.useRef(false);
     const refreshing=R.useRef(false);
     const volumeQueue=R.useRef(Promise.resolve());
+    const volumeTimers=R.useRef({});
     const [strength,setStrength]=R.useState(35);
     const [rgb,setRGB]=R.useState([25,110,240]);
     const [brightness,setBrightness]=R.useState(100);
@@ -72,10 +74,16 @@
     const changeVolume=(which,v)=>{
       v=Math.round(v);
       (which==="speaker"?setSpeakerVolume:setHeadphoneVolume)(v);
-      volumeQueue.current=volumeQueue.current.catch(()=>{}).then(async()=>{
-        try{const res=await call("set_audio_volume",{route:which,volume:toRaw(v)});if(!res.ok)setMessage(res.message);}
-        catch(e){setMessage(String(e));}
-      });
+      const send=()=>{
+        volumeQueue.current=volumeQueue.current.catch(()=>{}).then(async()=>{
+          try{const res=await call("set_audio_volume",{route:which,volume:toRaw(v)});if(!res.ok)setMessage(res.message);}
+          catch(e){setMessage(String(e));}
+        });
+      };
+      if(typeof setTimeout==="function"){
+        if(volumeTimers.current[which])clearTimeout(volumeTimers.current[which]);
+        volumeTimers.current[which]=setTimeout(send,100);
+      }else{send();}
     };
     const toggle=(label,value,onChange,disabled=false)=>h(Row,{key:label},ui.ToggleField?
       h(ui.ToggleField,{label,checked:!!value,onChange,disabled}):
@@ -84,7 +92,7 @@
     const policyHere=data.policy_device===selected||(!data.policy_device&&speaker);
     const jackLabel=data.jack_connected===true?"Audífonos conectados":data.jack_connected===false?"Sin audífonos":"Esperando estado del jack";
     const audioLabel=activeHere?(data.audio_route==="headphones"?"Audífonos activos":"Parlante activo"):(data.auto_jack&&speaker?"Audio en espera":"Audio desactivado");
-    const updates=data.updates||{current:"0.3.2",state:"unconfigured",repository:"",message:"Configura el repositorio público de GitHub."};
+    const updates=data.updates||{current:"0.3.3",state:"unconfigured",repository:"",message:"Configura el repositorio público de GitHub."};
     const updateAction=async(method,args={})=>{
       setUpdateBusy(true);setUpdateMessage("");
       try{
@@ -121,18 +129,6 @@
         !device&&button("Diagnóstico de detección",()=>run("diagnostics"),busy),
         !device&&message&&hint(message)
       ),
-      h(Section,{title:"Modo de conexión"},
-        button((!bridgeRequested?"✓ ":"")+"Bluetooth normal",()=>run("configure_bridge",{mode:"native"}),busy||!bridgeRequested),
-        button((bridgeRequested?"✓ ":"")+"Nexus Bridge · experimental",()=>run("configure_bridge",{mode:"bridge"}),busy||bridgeRequested),
-        bridgeRequested&&h(R.Fragment,null,
-          h(Row,null,h("div",{style:{padding:9,borderRadius:6,background:bridge.active?"#183b35":"#3b3328",color:bridge.active?tint:"#efc489"}},bridge.message||"Esperando mando…")),
-          !bridge.descriptor&&hint("Primera vez: conecta el DS4 V2 por USB con cable de datos y guarda el descriptor."),
-          !bridge.descriptor&&button("Guardar descriptor USB",()=>run("capture_bridge_descriptor"),busy),
-          bridge.descriptor&&hint("Descriptor guardado. Se reconecta automáticamente por Bluetooth."),
-          bridge.active&&hint("Audio: selecciona Nexus_Deck_Bridge en el mezclador o juego compatible. No es una tarjeta USB real."),
-          hint("Prueba experimental: pueden aparecer dos mandos. Si hay problemas, vuelve a Bluetooth normal.")
-        )
-      ),
       h(Section,{title:"Audio del mando"},
         h(Row,null,h("div",{style:{padding:12,background:activeHere?"#183b35":"#25323e",borderRadius:8}},
           h("div",{style:{color:activeHere?tint:"#dce6ef",fontWeight:700}},audioLabel),
@@ -142,11 +138,11 @@
         toggle("Audífonos automáticos",data.auto_jack,v=>configure({device:selected,auto_jack:v}),busy||!speaker||!device?.writable||!policyHere),
         toggle("Silenciar Steam Deck con audífonos",!!data.mute_deck_on_headphones,v=>configure({device:selected,mute_deck_on_headphones:v}),busy||!speaker||!device?.writable||!policyHere),
         !bridge.active&&toggle("Parlante del mando",data.speaker_on,v=>configure({device:selected,speaker_on:v}),busy||!speaker||!device?.writable||!policyHere),
-        slider("Volumen parlante (%)",speakerVolume,v=>changeVolume("speaker",v),0,100,busy||!speaker),
+        slider("Volumen audífonos (%)"+(activeHere&&data.audio_route==="headphones"?" · activo":""),headphoneVolume,v=>changeVolume("headphones",v),0,100,busy||!speaker),
+        headphoneVolume>75&&hint("Volumen alto: reduce antes de conectar los audífonos."),
+        slider("Volumen parlante (%)"+(activeHere&&data.audio_route==="speaker"?" · activo":""),speakerVolume,v=>changeVolume("speaker",v),0,100,busy||!speaker),
         speakerVolume===85&&hint("85% · máximo recomendado para el parlante."),
         speakerVolume>85&&h(Row,null,h("div",{style:{fontSize:12,color:"#f4bd69",padding:8,background:"#3e3023",borderRadius:5}},"⚠️ Por encima del 85%: reduce si notas distorsión o calentamiento.")),
-        slider("Volumen audífonos (%)",headphoneVolume,v=>changeVolume("headphones",v),0,100,busy||!speaker),
-        headphoneVolume>75&&hint("Volumen alto: reduce antes de conectar los audífonos."),
         data.jack_error&&hint(data.jack_error),
         data.settings_error&&hint(data.settings_error),
         !data.audio_tools&&hint("Captura de audio no disponible."),
@@ -164,6 +160,21 @@
           button("Detener todo el audio",()=>run("stop_audio"),busy||bridge.active||(!data.active&&!data.auto_jack&&!data.speaker_on)),
           button("Actualizar mandos",refresh,busy),
           button("Diagnóstico de detección",()=>run("diagnostics"),busy)
+        )
+      ),
+      h(Section,{title:"Modo de conexión"},
+        button(((bridgeOpen||bridgeRequested)?"▾ ":"▸ ")+(bridgeRequested?"Nexus Bridge · experimental":"Bluetooth normal"),()=>setBridgeOpen(x=>!x)),
+        (bridgeOpen||bridgeRequested)&&h(R.Fragment,null,
+          button((!bridgeRequested?"✓ ":"")+"Bluetooth normal",()=>run("configure_bridge",{mode:"native"}),busy||!bridgeRequested),
+          button((bridgeRequested?"✓ ":"")+"Nexus Bridge · experimental",()=>run("configure_bridge",{mode:"bridge"}),busy||bridgeRequested),
+          bridgeRequested&&h(R.Fragment,null,
+            h(Row,null,h("div",{style:{padding:9,borderRadius:6,background:bridge.active?"#183b35":"#3b3328",color:bridge.active?tint:"#efc489"}},bridge.message||"Esperando mando…")),
+            !bridge.descriptor&&hint("Primera vez: conecta el DS4 V2 por USB con cable de datos y guarda el descriptor."),
+            !bridge.descriptor&&button("Guardar descriptor USB",()=>run("capture_bridge_descriptor"),busy),
+            bridge.descriptor&&hint("Descriptor guardado. Se reconecta automáticamente por Bluetooth."),
+            bridge.active&&hint("Audio: selecciona Nexus_Deck_Bridge en el mezclador o juego compatible. No es una tarjeta USB real."),
+            hint("Prueba experimental: pueden aparecer dos mandos. Si hay problemas, vuelve a Bluetooth normal.")
+          )
         )
       ),
       h(Section,{title:"Iluminación"},
