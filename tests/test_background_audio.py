@@ -25,7 +25,7 @@ class BackgroundAudio(unittest.TestCase):
                 def __init__(self,*args):pass
                 def poll(self):return plugged[0]
                 def close(self):closed.append(True)
-            def worker(device,volume,live,stop,*args):
+            def worker(device,volume,live,stop,*args,**kwargs):
                 route=args[5]
                 calls.append((route,volume))
                 stop.wait(5)
@@ -82,7 +82,7 @@ class BackgroundAudio(unittest.TestCase):
     def test_settings_clamps_invalid_values(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=pathlib.Path(tmp)/'audio.json'
-            path.write_text('{"speaker":255,"headphones":-3,"auto_jack":"bad"}')
-            self.assertEqual(main.load_audio_settings(path),{'speaker':79,'headphones':0,'auto_jack':True})
+            path.write_text('{"speaker":255,"headphones":-3,"auto_jack":"bad","mute_deck_on_headphones":"bad"}')
+            self.assertEqual(main.load_audio_settings(path),{'speaker':79,'headphones':0,'auto_jack':True,'mute_deck_on_headphones':False})
 
 if __name__=='__main__':unittest.main()

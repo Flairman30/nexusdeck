@@ -140,6 +140,7 @@
           activeHere&&h("div",{style:{fontSize:12,marginTop:4}},toPercent(data.audio_volume)+"% · salida actual")
         )),
         toggle("Audífonos automáticos",data.auto_jack,v=>configure({device:selected,auto_jack:v}),busy||!speaker||!device?.writable||!policyHere),
+        toggle("Silenciar Steam Deck con audífonos",!!data.mute_deck_on_headphones,v=>configure({device:selected,mute_deck_on_headphones:v}),busy||!speaker||!device?.writable||!policyHere),
         !bridge.active&&toggle("Parlante del mando",data.speaker_on,v=>configure({device:selected,speaker_on:v}),busy||!speaker||!device?.writable||!policyHere),
         slider("Volumen parlante (%)",speakerVolume,v=>changeVolume("speaker",v),0,100,busy||!speaker),
         speakerVolume===85&&hint("85% · máximo recomendado para el parlante."),

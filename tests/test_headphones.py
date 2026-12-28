@@ -46,4 +46,65 @@ class HeadphoneTests(unittest.TestCase):
             finally: await p._unload()
         asyncio.run(run())
 
+    def test_headphone_pcm_limiter(self):
+        # Normal-level samples (within -6 dBFS) pass through untouched.
+        normal = struct.pack('<5h', -16384, -4096, 0, 4096, 16384)
+        self.assertEqual(main.limit_headphone_pcm(normal), normal)
+        # Loud peaks and full-scale bass are smoothly compressed below ceiling.
+        loud = struct.pack('<6h', -32768, -28000, -20000, 20000, 28000, 32767)
+        limited = struct.unpack('<6h', main.limit_headphone_pcm(loud))
+        for val in limited:
+            self.assertLessEqual(abs(val), main.HP_LIMIT_CEILING)
+        # Monotonic and sign-preserving.
+        self.assertTrue(limited[0] < limited[1] < limited[2] < 0 < limited[3] < limited[4] < limited[5])
+        self.assertGreater(limited[5], main.HP_LIMIT_THRESHOLD)
+        self.assertLess(limited[0], -main.HP_LIMIT_THRESHOLD)
+
+    def test_live_headphone_worker_applies_limiter_only_for_headphones(self):
+        peak_pcm = struct.pack('<1024h', *([32767, -32768] * 512))
+        for route, expect_limited in (('headphones', True), ('speaker', False)):
+            seen = []
+            stop = threading.Event()
+            class FakeCap:
+                source = 'fake.monitor'
+                def read(self, size, stop_ev, timeout=5): return peak_pcm
+                def close(self): pass
+            class FakeEnc:
+                def encode(self, chunk):
+                    seen.append(chunk)
+                    return bytes([0x9c]) + bytes(108)
+                def close(self): pass
+            def record(fd, p):
+                if p[0] == 0x17: stop.set()
+            with patch.object(main, 'Encoder', return_value=FakeEnc()), \
+                 patch.object(main, 'open_device', return_value=(DEVICE, 42)), \
+                 patch.object(main, 'start_capture', return_value=(FakeCap(), peak_pcm)), \
+                 patch.object(main, 'write', side_effect=record), \
+                 patch.object(main.os, 'close'):
+                main.audio_worker(DEVICE['id'], 8, True, stop, route=route, expected_key='a')
+            self.assertEqual(len(seen), 4)
+            encoded_pcm = b''.join(seen)
+            if expect_limited:
+                self.assertEqual(encoded_pcm, main.limit_headphone_pcm(peak_pcm))
+            else:
+                self.assertEqual(encoded_pcm, peak_pcm)
+
+    def test_mute_deck_on_headphones_and_restore(self):
+        mute_calls = []
+        stop = threading.Event()
+        def record(fd, p):
+            if p[0] == 0x17: stop.set()
+        def fake_set_mute(val):
+            mute_calls.append(val)
+            return True
+        encoder = main.Encoder()
+        with patch.object(main, 'Encoder', return_value=encoder), \
+             patch.object(main, 'open_device', return_value=(DEVICE, 42)), \
+             patch.object(main, 'write', side_effect=record), \
+             patch.object(main.os, 'close'), \
+             patch.object(main, 'get_default_sink_mute', return_value=False), \
+             patch.object(main, 'set_default_sink_mute', side_effect=fake_set_mute):
+            main.audio_worker(DEVICE['id'], 8, False, stop, route='headphones', expected_key='a', mute_deck_reader=lambda: True)
+        self.assertEqual(mute_calls, [True, False])
+
 if __name__=='__main__': unittest.main()

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Independent Linux adaptation of report framing from DS4Windows Nexus.
 # See NOTICE-upstream.txt and NOTICE-Nexus.md.
+import array
 import asyncio
 import ctypes as C
 import ctypes.util
@@ -460,13 +461,78 @@ def safe_volume(route, value):
     maximum=HEADPHONE_MAX if route=='headphones' else SPEAKER_MAX
     return max(0,min(maximum,int(value)))
 
-def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR@", preserve_led=True, volume_reader=None, expected_key=None, route="speaker", gain=100, route_volumes=None, route_report=None):
+HP_LIMIT_THRESHOLD = 16384  # -6 dBFS: normal audio passes untouched
+HP_LIMIT_CEILING = 24576    # ~-2.5 dBFS: headroom ceiling for DS4 headphone DAC/SBC
+_HP_LIMIT_LUT = None
+
+def _hp_limit_lut():
+    global _HP_LIMIT_LUT
+    if _HP_LIMIT_LUT is None:
+        t = HP_LIMIT_THRESHOLD
+        span = HP_LIMIT_CEILING - t
+        lut = [0] * 65536
+        for u in range(65536):
+            s = u - 65536 if u >= 32768 else u
+            mag = -s if s < 0 else s
+            if mag > t:
+                d = mag - t
+                limited = t + int(round(span * d / (d + span)))
+                s = -limited if s < 0 else limited
+            lut[u] = s
+        _HP_LIMIT_LUT = tuple(lut)
+    return _HP_LIMIT_LUT
+
+def limit_headphone_pcm(pcm):
+    if not pcm or len(pcm) & 1:
+        return pcm
+    lut = _hp_limit_lut()
+    raw = array.array('H')
+    raw.frombytes(pcm)
+    out = array.array('h', map(lut.__getitem__, raw))
+    return out.tobytes()
+
+def get_default_sink_mute():
+    pactl = tool_path('pactl')
+    if not pactl:
+        return None
+    try:
+        res = subprocess.run([pactl, 'get-sink-mute', '@DEFAULT_SINK@'], capture_output=True, text=True, timeout=2, **audio_session())
+        if res.returncode != 0:
+            return None
+        out = res.stdout.lower()
+        if 'yes' in out: return True
+        if 'no' in out: return False
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+def set_default_sink_mute(muted):
+    pactl = tool_path('pactl')
+    if not pactl:
+        return False
+    try:
+        res = subprocess.run([pactl, 'set-sink-mute', '@DEFAULT_SINK@', '1' if muted else '0'], capture_output=True, text=True, timeout=2, **audio_session())
+        return res.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR@", preserve_led=True, volume_reader=None, expected_key=None, route="speaker", gain=100, route_volumes=None, route_report=None, mute_deck_reader=None):
     if gain!=100: raise ValueError("Amplificación deshabilitada.")
     enc = Encoder()
     fd = None
     jack=None
     capture = None
     armed = False
+    deck_muted_by_us = False
+    def sync_deck_mute(current_route):
+        nonlocal deck_muted_by_us
+        want = bool(mute_deck_reader and mute_deck_reader()) and current_route == 'headphones'
+        if want and not deck_muted_by_us:
+            if get_default_sink_mute() is False and set_default_sink_mute(True):
+                deck_muted_by_us = True
+        elif not want and deck_muted_by_us:
+            set_default_sink_mute(False)
+            deck_muted_by_us = False
     try:
         d, fd = open_device(path)
         if expected_key is not None and d['key']!=expected_key: raise ValueError('El mando cambió; selecciónalo de nuevo.')
@@ -494,6 +560,7 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
         volume=safe_volume(route,route_volumes(route) if route_volumes else volume)
         write_with_timeout(fd, audio_control(True, volume, preserve_led, route), 0.05)
         armed = True
+        sync_deck_mute(route)
         if route_report: route_report(route,volume)
         if report: report('Audio activo ('+('audífonos' if route=='headphones' else 'parlante')+'): '+(capture.source if capture else 'tono de prueba'))
         counter = 0
@@ -504,6 +571,8 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
                 samples = pending if pending is not None else capture.read(2048,stop,timeout=5)
                 pending = None
                 if samples is None: break
+                if route == 'headphones':
+                    samples = limit_headphone_pcm(samples)
                 frames = [enc.encode(samples[i:i+512]) for i in range(0, 2048, 512)]
             else:
                 frames = [enc.encode(tone_pcm(counter+i)) for i in range(4)]
@@ -518,15 +587,18 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
                         route=target
                         volume=safe_volume(route,route_volumes(route) if route_volumes else (8 if state else 18))
                         write_with_timeout(fd,audio_control(True,volume,preserve_led,route), 0.05)
+                        sync_deck_mute(route)
                         if route_report: route_report(route,volume)
                         if report: report('Audio activo: '+('audífonos conectados' if state else 'parlante del mando'))
-            if (volume_reader or route_volumes) and time.monotonic() >= next_volume_at:
-                new_volume = safe_volume(route,route_volumes(route) if route_volumes else volume_reader())
-                if new_volume != volume:
-                    write_with_timeout(fd, audio_control(True, new_volume, preserve_led, route), 0.05)
-                    volume = new_volume
-                    if route_report: route_report(route,volume)
-                    next_volume_at = time.monotonic()+.25
+            if (volume_reader or route_volumes or mute_deck_reader) and time.monotonic() >= next_volume_at:
+                sync_deck_mute(route)
+                if volume_reader or route_volumes:
+                    new_volume = safe_volume(route,route_volumes(route) if route_volumes else volume_reader())
+                    if new_volume != volume:
+                        write_with_timeout(fd, audio_control(True, new_volume, preserve_led, route), 0.05)
+                        volume = new_volume
+                        if route_report: route_report(route,volume)
+                next_volume_at = time.monotonic()+.25
             try:
                 write_with_timeout(fd, audio_packet(counter, frames, route), 0.02)
             except BlockingIOError:
@@ -535,6 +607,9 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
             deadline = max(deadline + 0.016, time.monotonic())
             stop.wait(max(0, deadline-time.monotonic()))
     finally:
+        if deck_muted_by_us:
+            try: set_default_sink_mute(False)
+            except OSError: pass
         if capture:
             try: capture.close()
             except OSError: pass
@@ -555,7 +630,7 @@ def audio_settings_path():
     return Path.home()/'.config'/'nexus-deck'/'audio-settings.json'
 
 def load_audio_settings(path):
-    settings={'speaker':18,'headphones':8,'auto_jack':True}
+    settings={'speaker':18,'headphones':8,'auto_jack':True,'mute_deck_on_headphones':False}
     try:
         raw=json.loads(path.read_text())
         if not isinstance(raw,dict): return settings
@@ -563,6 +638,7 @@ def load_audio_settings(path):
             value=raw.get(route)
             if type(value) is int: settings[route]=safe_volume(route,value)
         if type(raw.get('auto_jack')) is bool: settings['auto_jack']=raw['auto_jack']
+        if type(raw.get('mute_deck_on_headphones')) is bool: settings['mute_deck_on_headphones']=raw['mute_deck_on_headphones']
     except (OSError,ValueError,TypeError): pass
     return settings
 
@@ -889,6 +965,7 @@ class Backend:
         stored=load_audio_settings(self.settings_path)
         self.route_volumes = {"speaker":stored["speaker"],"headphones":stored["headphones"]}
         self.auto_jack = stored["auto_jack"]
+        self.mute_deck_on_headphones = stored["mute_deck_on_headphones"]
         self.settings_error='' 
         self.speaker_on = False
         self.policy_key = None
@@ -984,7 +1061,7 @@ class Backend:
 
     def _save_settings(self):
         try:
-            save_audio_settings(self.settings_path,{**self.route_volumes,'auto_jack':self.auto_jack})
+            save_audio_settings(self.settings_path,{**self.route_volumes,'auto_jack':self.auto_jack,'mute_deck_on_headphones':self.mute_deck_on_headphones})
             self.settings_error=''
         except (OSError,ValueError) as e:
             self.settings_error='No se pudo guardar volumen: '+short_error(e)
@@ -1144,9 +1221,9 @@ class Backend:
                     await self._reconcile_audio(d)
         finally: self._close_jack()
 
-    async def configure_audio(self,device=None,auto_jack=None,speaker_on=None,source=None,compatibility=None):
+    async def configure_audio(self,device=None,auto_jack=None,speaker_on=None,source=None,compatibility=None,mute_deck_on_headphones=None):
         async with self.lock:
-            if (auto_jack is not None and type(auto_jack) is not bool) or (speaker_on is not None and type(speaker_on) is not bool) or (compatibility is not None and type(compatibility) is not bool) or (source is not None and not valid_source(source)):
+            if (auto_jack is not None and type(auto_jack) is not bool) or (speaker_on is not None and type(speaker_on) is not bool) or (compatibility is not None and type(compatibility) is not bool) or (mute_deck_on_headphones is not None and type(mute_deck_on_headphones) is not bool) or (source is not None and not valid_source(source)):
                 return {'ok':False,'message':'Configuración de audio inválida.'}
             devices=scan()
             if device is not None:
@@ -1161,6 +1238,9 @@ class Backend:
             self.policy_device=d['id'] if d else None
             if auto_jack is not None:
                 self.auto_jack=auto_jack
+                self._save_settings()
+            if mute_deck_on_headphones is not None:
+                self.mute_deck_on_headphones=mute_deck_on_headphones
                 self._save_settings()
             if speaker_on is not None:
                 if speaker_on and not d: return {'ok':False,'message':'Conecta el mando primero.'}
@@ -1216,7 +1296,7 @@ class Backend:
         active=bool(self.task and not self.task.done())
         return {'devices':devices, 'active':active, 'message':self.message,
                 'audio_tools':audio_tools_ready(), 'audio_device':self.audio_device if active else None,
-                'audio_volume':self.audio_volume,'audio_route':self.audio_route,'route_volumes':dict(self.route_volumes),'auto_jack':self.auto_jack,'speaker_on':self.speaker_on,'jack_connected':self.jack_state,'jack_error':self.jack_error,'policy_device':self.policy_device,'policy_source':self.policy_source,'policy_compat':self.policy_compat,'settings_error':self.settings_error,'updates':self._update_status(),'bridge':{'mode':self.bridge_mode,'active':self._bridge_active(),'descriptor':self.bridge_rd.is_file(),'message':self.bridge_message,'sink':self.bridge_session.sink if self._bridge_active() else None}}
+                'audio_volume':self.audio_volume,'audio_route':self.audio_route,'route_volumes':dict(self.route_volumes),'auto_jack':self.auto_jack,'mute_deck_on_headphones':self.mute_deck_on_headphones,'speaker_on':self.speaker_on,'jack_connected':self.jack_state,'jack_error':self.jack_error,'policy_device':self.policy_device,'policy_source':self.policy_source,'policy_compat':self.policy_compat,'settings_error':self.settings_error,'updates':self._update_status(),'bridge':{'mode':self.bridge_mode,'active':self._bridge_active(),'descriptor':self.bridge_rd.is_file(),'message':self.bridge_message,'sink':self.bridge_session.sink if self._bridge_active() else None}}
 
     async def set_led(self,device,mode,rgb,brightness):
         if mode not in ('auto','manual','battery') or not valid_rgb(rgb) or type(brightness) is not int or not 0<=brightness<=100:
@@ -1340,7 +1420,8 @@ class Backend:
             try:
                 await asyncio.to_thread(audio_worker,device,volume,live,stop_event,
                     lambda msg:setattr(self,'message',msg),source,not compatibility,
-                    lambda:self.audio_volume,d['key'],route,gain,lambda r:self.route_volumes[r],route_report)
+                    lambda:self.audio_volume,d['key'],route,gain,lambda r:self.route_volumes[r],route_report,
+                    mute_deck_reader=lambda:self.mute_deck_on_headphones)
                 self.message='Audio detenido.'
             except Exception as e: self.message='Error de audio: '+str(e)
             finally:
@@ -1416,8 +1497,8 @@ class Plugin:
     async def check_updates(self):
         return await (await _backend(self)).check_updates()
 
-    async def configure_audio(self,device=None,auto_jack=None,speaker_on=None,source=None,compatibility=None):
-        return await (await _backend(self)).configure_audio(device,auto_jack,speaker_on,source,compatibility)
+    async def configure_audio(self,device=None,auto_jack=None,speaker_on=None,source=None,compatibility=None,mute_deck_on_headphones=None):
+        return await (await _backend(self)).configure_audio(device,auto_jack,speaker_on,source,compatibility,mute_deck_on_headphones)
 
     async def stop_audio(self):
         return await (await _backend(self)).stop_audio()

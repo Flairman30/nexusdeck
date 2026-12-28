@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install test dependencies
+        run: sudo apt-get update && sudo apt-get install -y libsbc1
+      - name: Run unit and UI tests
+        run: |
+          set -euo pipefail
+          DECKY_PLUGIN_SETTINGS_DIR="$(mktemp -d)" python3 -m unittest discover -s tests -v
+          node --check dist/index.js
+          node tests/test_ui.js
