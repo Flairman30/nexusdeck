@@ -2,6 +2,11 @@
 
 Historial completo de versiones de Nexus Deck.
 
+## Versión 0.3.4 — mejoras de interfaz QAM
+- **Audio primero:** la sección *Audio del mando* sube justo debajo de la tarjeta del mando y *Modo de conexión* pasa a ser plegable (se expande automáticamente si Nexus Bridge está activo).
+- **Deslizador activo:** indica con `· activo` la salida de audio en uso y coloca audífonos primero.
+- **Debounce de volumen (100 ms):** reduce llamadas RPC al arrastrar los deslizadores para una respuesta más fluida.
+
 ## Versión 0.3.3 — limitador de audífonos y silencio opcional de SteamOS
 - **Limitador suave de picos PCM para audífonos:** atenúa suavemente picos por encima de -6 dBFS (techo ~-2.5 dBFS) antes de codificar a SBC en la ruta de audífonos (`0x24`), evitando cortes en disparos y bajos fuertes sin alterar el volumen normal.
 - **Silenciar salida de SteamOS con audífonos (opcional):** opción en ajustes de audio para silenciar temporalmente `@DEFAULT_SINK@` mientras los audífonos del mando están activos y restaurar su estado al detener.
