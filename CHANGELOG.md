@@ -2,7 +2,7 @@
 
 Historial completo de versiones de Nexus Deck.
 
-## Próxima versión (en desarrollo)
+## Versión 0.3.3 — limitador de audífonos y silencio opcional de SteamOS
 - **Limitador suave de picos PCM para audífonos:** atenúa suavemente picos por encima de -6 dBFS (techo ~-2.5 dBFS) antes de codificar a SBC en la ruta de audífonos (`0x24`), evitando cortes en disparos y bajos fuertes sin alterar el volumen normal.
 - **Silenciar salida de SteamOS con audífonos (opcional):** opción en ajustes de audio para silenciar temporalmente `@DEFAULT_SINK@` mientras los audífonos del mando están activos y restaurar su estado al detener.
 - **CI automático:** nuevo workflow `.github/workflows/ci.yml` que ejecuta las pruebas de Python y UI en cada push a `main` y pull request.
