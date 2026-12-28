@@ -2,6 +2,9 @@
 
 Historial completo de versiones de Nexus Deck.
 
+## Versión 0.3.5 — corrección de silencio de Steam Deck con audífonos
+- **Sink virtual `Nexus_Deck_Silent`:** corrige *Silenciar Steam Deck con audífonos* usando `module-null-sink` en lugar de mutear `@DEFAULT_SINK@`, de modo que los parlantes de la Steam Deck quedan en silencio mientras `parec` sigue capturando el 100% del audio para los audífonos del mando. Al detener o desconectar, restaura la salida original automáticamente.
+
 ## Versión 0.3.4 — mejoras de interfaz QAM
 - **Audio primero:** la sección *Audio del mando* sube justo debajo de la tarjeta del mando y *Modo de conexión* pasa a ser plegable (se expande automáticamente si Nexus Bridge está activo).
 - **Deslizador activo:** indica con `· activo` la salida de audio en uso y coloca audífonos primero.

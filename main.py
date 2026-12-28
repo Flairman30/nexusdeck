@@ -491,30 +491,42 @@ def limit_headphone_pcm(pcm):
     out = array.array('h', map(lut.__getitem__, raw))
     return out.tobytes()
 
-def get_default_sink_mute():
-    pactl = tool_path('pactl')
-    if not pactl:
-        return None
-    try:
-        res = subprocess.run([pactl, 'get-sink-mute', '@DEFAULT_SINK@'], capture_output=True, text=True, timeout=2, **audio_session())
-        if res.returncode != 0:
+class SilentSink:
+    NAME = 'Nexus_Deck_Silent'
+    def __init__(self):
+        self.module = None
+        self.prev_sink = None
+    def _move_inputs(self, target_sink):
+        out, err = pulse_command(['list', 'short', 'sink-inputs'])
+        if err or not out:
+            return
+        for line in out.splitlines():
+            parts = line.split()
+            if parts and parts[0].isdigit():
+                pulse_command(['move-sink-input', parts[0], target_sink])
+    def start(self):
+        prev, err = pulse_command(['get-default-sink'])
+        if err or not prev or prev == self.NAME:
             return None
-        out = res.stdout.lower()
-        if 'yes' in out: return True
-        if 'no' in out: return False
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return None
-
-def set_default_sink_mute(muted):
-    pactl = tool_path('pactl')
-    if not pactl:
-        return False
-    try:
-        res = subprocess.run([pactl, 'set-sink-mute', '@DEFAULT_SINK@', '1' if muted else '0'], capture_output=True, text=True, timeout=2, **audio_session())
-        return res.returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+        mod, err = pulse_command(['load-module', 'module-null-sink', 'sink_name=' + self.NAME, 'sink_properties=device.description=' + self.NAME])
+        if err or not mod.isdigit():
+            return None
+        self.module = mod
+        self.prev_sink = prev
+        _, err = pulse_command(['set-default-sink', self.NAME])
+        if err:
+            self.stop()
+            return None
+        self._move_inputs(self.NAME)
+        return self.NAME + '.monitor'
+    def stop(self):
+        if self.prev_sink:
+            pulse_command(['set-default-sink', self.prev_sink])
+            self._move_inputs(self.prev_sink)
+            self.prev_sink = None
+        if self.module:
+            pulse_command(['unload-module', self.module])
+            self.module = None
 
 def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR@", preserve_led=True, volume_reader=None, expected_key=None, route="speaker", gain=100, route_volumes=None, route_report=None, mute_deck_reader=None):
     if gain!=100: raise ValueError("Amplificación deshabilitada.")
@@ -522,28 +534,14 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
     fd = None
     jack=None
     capture = None
+    silent_sink = None
     armed = False
-    deck_muted_by_us = False
-    def sync_deck_mute(current_route):
-        nonlocal deck_muted_by_us
-        want = bool(mute_deck_reader and mute_deck_reader()) and current_route == 'headphones'
-        if want and not deck_muted_by_us:
-            if get_default_sink_mute() is False and set_default_sink_mute(True):
-                deck_muted_by_us = True
-        elif not want and deck_muted_by_us:
-            set_default_sink_mute(False)
-            deck_muted_by_us = False
     try:
         d, fd = open_device(path)
         if expected_key is not None and d['key']!=expected_key: raise ValueError('El mando cambió; selecciónalo de nuevo.')
         if not d['speaker']: raise ValueError('Altavoz experimental disponible solo para DualShock 4 V2 Bluetooth.')
         auto=route=='auto'
         pending = None
-        if live:
-            if report: report('Conectando con el audio de SteamOS…')
-            capture, pending = start_capture(stop, source)
-            if capture is None or stop.is_set(): return
-        if stop.is_set(): return
         if auto:
             try: jack=JackReader(path,fd)
             except OSError as e: raise RuntimeError('No se puede leer el jack; selecciona salida manual. '+str(e)) from e
@@ -557,10 +555,21 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
             if state is None: raise RuntimeError('No se detecta estado del jack; usa salida manual.')
             route='headphones' if state else 'speaker'
             volume=route_volumes(route) if route_volumes else (8 if state else volume)
+        if live:
+            capture_source = source
+            if route == 'headphones' and mute_deck_reader and mute_deck_reader():
+                sink = SilentSink()
+                mon = sink.start()
+                if mon:
+                    silent_sink = sink
+                    capture_source = mon
+            if report: report('Conectando con el audio de SteamOS…')
+            capture, pending = start_capture(stop, capture_source)
+            if capture is None or stop.is_set(): return
+        if stop.is_set(): return
         volume=safe_volume(route,route_volumes(route) if route_volumes else volume)
         write_with_timeout(fd, audio_control(True, volume, preserve_led, route), 0.05)
         armed = True
-        sync_deck_mute(route)
         if route_report: route_report(route,volume)
         if report: report('Audio activo ('+('audífonos' if route=='headphones' else 'parlante')+'): '+(capture.source if capture else 'tono de prueba'))
         counter = 0
@@ -587,18 +596,15 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
                         route=target
                         volume=safe_volume(route,route_volumes(route) if route_volumes else (8 if state else 18))
                         write_with_timeout(fd,audio_control(True,volume,preserve_led,route), 0.05)
-                        sync_deck_mute(route)
                         if route_report: route_report(route,volume)
                         if report: report('Audio activo: '+('audífonos conectados' if state else 'parlante del mando'))
-            if (volume_reader or route_volumes or mute_deck_reader) and time.monotonic() >= next_volume_at:
-                sync_deck_mute(route)
-                if volume_reader or route_volumes:
-                    new_volume = safe_volume(route,route_volumes(route) if route_volumes else volume_reader())
-                    if new_volume != volume:
-                        write_with_timeout(fd, audio_control(True, new_volume, preserve_led, route), 0.05)
-                        volume = new_volume
-                        if route_report: route_report(route,volume)
-                next_volume_at = time.monotonic()+.25
+            if (volume_reader or route_volumes) and time.monotonic() >= next_volume_at:
+                new_volume = safe_volume(route,route_volumes(route) if route_volumes else volume_reader())
+                if new_volume != volume:
+                    write_with_timeout(fd, audio_control(True, new_volume, preserve_led, route), 0.05)
+                    volume = new_volume
+                    if route_report: route_report(route,volume)
+                    next_volume_at = time.monotonic()+.25
             try:
                 write_with_timeout(fd, audio_packet(counter, frames, route), 0.02)
             except BlockingIOError:
@@ -607,11 +613,11 @@ def audio_worker(path, volume, live, stop, report=None, source="@DEFAULT_MONITOR
             deadline = max(deadline + 0.016, time.monotonic())
             stop.wait(max(0, deadline-time.monotonic()))
     finally:
-        if deck_muted_by_us:
-            try: set_default_sink_mute(False)
-            except OSError: pass
         if capture:
             try: capture.close()
+            except OSError: pass
+        if silent_sink:
+            try: silent_sink.stop()
             except OSError: pass
         if jack:
             try: jack.close()
@@ -1184,7 +1190,7 @@ class Backend:
         if d and self._bridge_active() and self.bridge_session.device['key']==d['key']:
             route=desired_audio_route(self.auto_jack,True,self.jack_state)
             source,compat=self.bridge_session.sink+'.monitor',False
-        sig=(d['id'],d['key'],route,source,compat) if route else None
+        sig=(d['id'],d['key'],route,source,compat,bool(self.mute_deck_on_headphones and route=='headphones')) if route else None
         if self.failed_signature!=sig: self.failed_signature=None
         elif sig and source.startswith('nexus_deck_bridge_') and self.failed_signature==sig and time.monotonic()>=self.bridge_audio_retry:
             self.failed_signature=None

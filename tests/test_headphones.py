@@ -89,22 +89,39 @@ class HeadphoneTests(unittest.TestCase):
             else:
                 self.assertEqual(encoded_pcm, peak_pcm)
 
-    def test_mute_deck_on_headphones_and_restore(self):
-        mute_calls = []
+    def test_mute_deck_on_headphones_uses_silent_sink_and_restores(self):
+        cmds = []
+        captured_sources = []
         stop = threading.Event()
+        peak_pcm = struct.pack('<1024h', *([1000, -1000] * 512))
+        def fake_pulse(args):
+            cmds.append(args)
+            if args == ['get-default-sink']: return 'alsa_output.deck', ''
+            if args[:2] == ['load-module', 'module-null-sink']: return '77', ''
+            if args == ['list', 'short', 'sink-inputs']: return '12\t0\t5\tfloat32le', ''
+            return '', ''
+        class FakeCap:
+            source = 'Nexus_Deck_Silent.monitor'
+            def read(self, size, stop_ev, timeout=5): return peak_pcm
+            def close(self): pass
+        def fake_start_capture(stop_ev, src):
+            captured_sources.append(src)
+            return FakeCap(), peak_pcm
         def record(fd, p):
             if p[0] == 0x17: stop.set()
-        def fake_set_mute(val):
-            mute_calls.append(val)
-            return True
         encoder = main.Encoder()
         with patch.object(main, 'Encoder', return_value=encoder), \
              patch.object(main, 'open_device', return_value=(DEVICE, 42)), \
+             patch.object(main, 'start_capture', side_effect=fake_start_capture), \
              patch.object(main, 'write', side_effect=record), \
              patch.object(main.os, 'close'), \
-             patch.object(main, 'get_default_sink_mute', return_value=False), \
-             patch.object(main, 'set_default_sink_mute', side_effect=fake_set_mute):
-            main.audio_worker(DEVICE['id'], 8, False, stop, route='headphones', expected_key='a', mute_deck_reader=lambda: True)
-        self.assertEqual(mute_calls, [True, False])
+             patch.object(main, 'pulse_command', side_effect=fake_pulse):
+            main.audio_worker(DEVICE['id'], 8, True, stop, route='headphones', expected_key='a', mute_deck_reader=lambda: True)
+        self.assertEqual(captured_sources, ['Nexus_Deck_Silent.monitor'])
+        self.assertIn(['set-default-sink', 'Nexus_Deck_Silent'], cmds)
+        self.assertIn(['move-sink-input', '12', 'Nexus_Deck_Silent'], cmds)
+        self.assertIn(['set-default-sink', 'alsa_output.deck'], cmds)
+        self.assertIn(['move-sink-input', '12', 'alsa_output.deck'], cmds)
+        self.assertIn(['unload-module', '77'], cmds)
 
 if __name__=='__main__': unittest.main()
