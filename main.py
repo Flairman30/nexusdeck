@@ -23,9 +23,10 @@ import time
 import zlib
 from pathlib import Path
 
-_PLUGIN_DIR = str(Path(__file__).resolve().parent)
-if _PLUGIN_DIR not in sys.path:
-    sys.path.insert(0, _PLUGIN_DIR)
+_PLUGIN_DIR = Path(__file__).resolve().parent
+for _p in (str(_PLUGIN_DIR / 'py_modules'), str(_PLUGIN_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from nexusdeck_core.protocol import (
     HEADPHONE_MAX,

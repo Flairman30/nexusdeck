@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
-          git archive --format=zip --prefix=NexusDeck/ --output="NexusDeck-${TAG}.zip" HEAD LICENSE NOTICE-Nexus.md NOTICE-ds-bridge-MIT.txt NOTICE-upstream.txt README.md CHANGELOG.md main.py nexusdeck_core package.json plugin.json dist
+          git archive --format=zip --prefix=NexusDeck/ --output="NexusDeck-${TAG}.zip" HEAD LICENSE NOTICE-Nexus.md NOTICE-ds-bridge-MIT.txt NOTICE-upstream.txt README.md CHANGELOG.md main.py py_modules package.json plugin.json dist
           unzip -t "NexusDeck-${TAG}.zip"
       - name: Attach package to existing release
         env:
