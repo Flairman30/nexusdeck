@@ -124,4 +124,19 @@ class HeadphoneTests(unittest.TestCase):
         self.assertIn(['move-sink-input', '12', 'alsa_output.deck'], cmds)
         self.assertIn(['unload-module', '77'], cmds)
 
+    def test_touchpad_dpad_volume_shortcut(self):
+        def make_report(tpad, dpad):
+            p = bytearray(78)
+            p[0], p[1] = 0x11, 0xc0
+            p[7] = dpad & 0x0f
+            p[9] = 0x02 if tpad else 0x00
+            p[32] = 0x20
+            p[74:78] = struct.pack('<I', zlib.crc32(b'\xa1' + bytes(p[:74])))
+            return bytes(p)
+        self.assertEqual(main.volume_shortcut_from_report(make_report(True, 0)), 1)
+        self.assertEqual(main.volume_shortcut_from_report(make_report(True, 4)), -1)
+        self.assertEqual(main.volume_shortcut_from_report(make_report(False, 0)), 0)
+        self.assertEqual(main.volume_shortcut_from_report(make_report(True, 8)), 0)
+        self.assertIsNone(main.volume_shortcut_from_report(bytes(10)))
+
 if __name__=='__main__': unittest.main()

@@ -2,6 +2,9 @@
 
 Historial completo de versiones de Nexus Deck.
 
+## Versión 0.3.7 — atajo de volumen en el mando (Touchpad + Arriba/Abajo)
+- **Atajo directo para audífonos:** mantén pulsado el **click del Touchpad + Cruceta Arriba / Abajo** mientras los audífonos están activos para subir o bajar el volumen en pasos de ~5% sin abrir el menú de Decky.
+
 ## Versión 0.3.6 — keepalive de audio frente a vibración
 - **Keepalive de `audio_control` (`0x11` / `0xf0`) cada 200 ms:** reafirma la salida de audio activa durante transmisión en vivo sin tocar la vibración ni el LED del juego, mitigando cortes cuando Steam Input / `hid-playstation` envía ráfagas de vibración.
 

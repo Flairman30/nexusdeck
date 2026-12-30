@@ -92,7 +92,7 @@
     const policyHere=data.policy_device===selected||(!data.policy_device&&speaker);
     const jackLabel=data.jack_connected===true?"Audífonos conectados":data.jack_connected===false?"Sin audífonos":"Esperando estado del jack";
     const audioLabel=activeHere?(data.audio_route==="headphones"?"Audífonos activos":"Parlante activo"):(data.auto_jack&&speaker?"Audio en espera":"Audio desactivado");
-    const updates=data.updates||{current:"0.3.6",state:"unconfigured",repository:"",message:"Configura el repositorio público de GitHub."};
+    const updates=data.updates||{current:"0.3.7",state:"unconfigured",repository:"",message:"Configura el repositorio público de GitHub."};
     const updateAction=async(method,args={})=>{
       setUpdateBusy(true);setUpdateMessage("");
       try{
@@ -139,6 +139,7 @@
         toggle("Silenciar Steam Deck con audífonos",!!data.mute_deck_on_headphones,v=>configure({device:selected,mute_deck_on_headphones:v}),busy||!speaker||!device?.writable||!policyHere),
         !bridge.active&&toggle("Parlante del mando",data.speaker_on,v=>configure({device:selected,speaker_on:v}),busy||!speaker||!device?.writable||!policyHere),
         slider("Volumen audífonos (%)"+(activeHere&&data.audio_route==="headphones"?" · activo":""),headphoneVolume,v=>changeVolume("headphones",v),0,100,busy||!speaker),
+        hint("Atajo en mando: Touchpad + Arriba/Abajo (±5%)."),
         headphoneVolume>75&&hint("Volumen alto: reduce antes de conectar los audífonos."),
         slider("Volumen parlante (%)"+(activeHere&&data.audio_route==="speaker"?" · activo":""),speakerVolume,v=>changeVolume("speaker",v),0,100,busy||!speaker),
         speakerVolume===85&&hint("85% · máximo recomendado para el parlante."),

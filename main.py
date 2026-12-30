@@ -413,12 +413,23 @@ def start_capture(stop, source='@DEFAULT_MONITOR@'):
 SPEAKER_MAX = 79
 HEADPHONE_MAX = 79
 
+def _valid_bt_input(data):
+    return len(data)==78 and data[0]==0x11 and bool(data[1]&0x80) and struct.unpack_from('<I',data,74)[0]==zlib.crc32(b'\xa1'+data[:74])
+
 def jack_from_report(data):
     # BT full input: USB state byte 30 + two BT header bytes.
     # Verify the HID input CRC and ignore short/basic or audio-only reports.
-    if len(data)!=78 or data[0]!=0x11 or not data[1]&0x80: return None
-    if struct.unpack_from('<I',data,74)[0] != zlib.crc32(b'\xa1'+data[:74]): return None
+    if not _valid_bt_input(data): return None
     return bool(data[32] & 0x20)
+
+def volume_shortcut_from_report(data):
+    # Touchpad click (USB byte 7 bit 1 -> BT byte 9 bit 1) + D-pad Up (0) / Down (4) (USB byte 5 -> BT byte 7).
+    if not _valid_bt_input(data): return None
+    if not (data[9] & 0x02): return 0
+    dpad = data[7] & 0x0f
+    if dpad == 0: return 1
+    if dpad == 4: return -1
+    return 0
 
 class JackReader:
     def __init__(self,path,write_fd):
@@ -432,19 +443,28 @@ class JackReader:
         self.candidate=None
         self.changed_at=0
         self.last_valid=time.monotonic()
+        self.shortcut=0
+        self._shortcut_next_at=0
 
     def poll(self):
-        # Read only the jack status. Never grab or inject controller input.
+        # Read jack status and optional Touchpad+D-pad volume shortcut. Never grab or inject controller input.
         latest=None
+        latest_shortcut=None
         for _ in range(64):
             try: data=os.read(self.fd,1024)
             except BlockingIOError: break
             if not data: raise RuntimeError('Mando desconectado.')
-            v=jack_from_report(data)
-            if v is not None: latest=v
+            if _valid_bt_input(data):
+                latest=bool(data[32] & 0x20)
+                if data[9] & 0x02:
+                    dpad=data[7] & 0x0f
+                    latest_shortcut=1 if dpad==0 else (-1 if dpad==4 else 0)
+                else:
+                    latest_shortcut=0
         now=time.monotonic()
         if latest is not None:
             self.last_valid=now
+            self.shortcut=latest_shortcut
             if latest!=self.candidate:
                 self.candidate=latest
                 self.changed_at=now
@@ -453,6 +473,16 @@ class JackReader:
         if now-self.last_valid>1.5:
             raise RuntimeError('No se recibe estado del jack; selecciona salida manual.')
         return self.state
+
+    def consume_volume_step(self, now=None, repeat_interval=0.18, step=4):
+        if self.shortcut == 0:
+            self._shortcut_next_at = 0
+            return 0
+        t = time.monotonic() if now is None else now
+        if t >= self._shortcut_next_at:
+            self._shortcut_next_at = t + repeat_interval
+            return self.shortcut * step
+        return 0
 
     def close(self):
         os.close(self.fd)
@@ -1120,6 +1150,14 @@ class Backend:
         try:
             self.jack_state=self.jack_reader.poll()
             self.jack_error=''
+            if self.task and not self.task.done() and self.audio_route=='headphones':
+                consume=getattr(self.jack_reader,'consume_volume_step',None)
+                step=consume() if consume else 0
+                if step:
+                    new_vol=safe_volume('headphones',self.route_volumes['headphones']+step)
+                    if new_vol!=self.route_volumes['headphones']:
+                        self.route_volumes['headphones']=new_vol
+                        self._save_settings()
         except (OSError,ValueError,RuntimeError) as e:
             self._close_jack()
             self.jack_error=short_error(e)
