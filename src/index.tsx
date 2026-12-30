@@ -850,6 +850,24 @@ function Content() {
           </>
         )}
         {updateMessage && updateMessage !== updates.message && hint(updateMessage)}
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            onClick={() => {
+              const url = "https://ko-fi.com/flairman91";
+              try {
+                const w = window as any;
+                if (w.SteamClient?.System?.OpenInYourBrowser) {
+                  w.SteamClient.System.OpenInYourBrowser(url);
+                } else {
+                  window.open?.(url, "_blank", "noopener,noreferrer");
+                }
+              } catch (_) {}
+            }}
+          >
+            ☕ Apoyar en Ko-fi
+          </ButtonItem>
+        </PanelSectionRow>
       </PanelSection>
     </div>
   );

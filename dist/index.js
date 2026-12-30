@@ -484,7 +484,21 @@ function Content() {
                     SP_REACT.createElement(DFL.TextField, { label: "Propietario/repositorio", value: repoText, onChange: (e) => setRepoText(typeof e === "string" ? e : e?.target?.value || "") })),
                 SP_REACT.createElement(DFL.PanelSectionRow, null,
                     SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => updateAction(() => call("configure_updates", repoText), true), disabled: updateBusy || !repoText.trim() }, "Guardar repositorio")))),
-            updateMessage && updateMessage !== updates.message && hint(updateMessage))));
+            updateMessage && updateMessage !== updates.message && hint(updateMessage),
+            SP_REACT.createElement(DFL.PanelSectionRow, null,
+                SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => {
+                        const url = "https://ko-fi.com/flairman91";
+                        try {
+                            const w = window;
+                            if (w.SteamClient?.System?.OpenInYourBrowser) {
+                                w.SteamClient.System.OpenInYourBrowser(url);
+                            }
+                            else {
+                                window.open?.(url, "_blank", "noopener,noreferrer");
+                            }
+                        }
+                        catch (_) { }
+                    } }, "\u2615 Apoyar en Ko-fi")))));
 }
 var index = definePlugin(() => ({
     name: "Nexus Deck",

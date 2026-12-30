@@ -34,3 +34,9 @@ node tests/test_ui.js
 ```
 
 Consulta [CHANGELOG.md](CHANGELOG.md) para ver el historial completo de versiones.
+
+## Apoyar el proyecto
+Nexus Deck es gratuito y de código abierto. Si te resulta útil en tu Steam Deck, puedes apoyar su desarrollo en Ko-fi:
+
+- ☕ https://ko-fi.com/flairman91
+
