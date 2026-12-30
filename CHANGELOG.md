@@ -2,6 +2,11 @@
 
 Historial completo de versiones de Nexus Deck.
 
+## Versión 0.3.8 — sincronización en vivo, toast de volumen y presets LED
+- **Sincronización en vivo de deslizadores:** el deslizador de audífonos y parlante se actualiza automáticamente al usar el atajo del mando sin pisar el arrastre manual.
+- **Notificación toast de volumen:** al cambiar el volumen de audífonos con *Touchpad + Arriba/Abajo*, muestra un aviso discreto (`🎧 Audífonos: XX%`) en SteamOS.
+- **Presets rápidos de LED (1 toque):** 6 colores predefinidos (Azul PS, Blanco, Rojo, Verde, Morado y Apagado) en la sección *Iluminación → Personalizado*.
+
 ## Versión 0.3.7 — atajo de volumen en el mando (Touchpad + Arriba/Abajo)
 - **Atajo directo para audífonos:** mantén pulsado el **click del Touchpad + Cruceta Arriba / Abajo** mientras los audífonos están activos para subir o bajar el volumen en pasos de ~5% sin abrir el menú de Decky.
 

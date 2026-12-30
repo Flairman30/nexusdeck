@@ -25,6 +25,8 @@
     const refreshing=R.useRef(false);
     const volumeQueue=R.useRef(Promise.resolve());
     const volumeTimers=R.useRef({});
+    const sliderBusyUntil=R.useRef({speaker:0,headphones:0});
+    const lastHpVol=R.useRef(null);
     const [strength,setStrength]=R.useState(35);
     const [rgb,setRGB]=R.useState([25,110,240]);
     const [brightness,setBrightness]=R.useState(100);
@@ -41,7 +43,22 @@
     const [updateMessage,setUpdateMessage]=R.useState("");
     const refresh=async()=>{if(refreshing.current)return;refreshing.current=true;try{
       const d=await call("status");if(!Array.isArray(d?.devices))throw new Error("Respuesta de detección inválida");setData(d);setLoaded(true);setBackendError("");
-      if(!initialized.current){initialized.current=true;setSpeakerVolume(toPercent(d.route_volumes?.speaker??18));setHeadphoneVolume(toPercent(d.route_volumes?.headphones??8));setSource(d.policy_source||"@DEFAULT_MONITOR@");setCompat(!!d.policy_compat);setRepoText(d.updates?.repository||"");}
+      const now=Date.now();
+      const spPct=toPercent(d.route_volumes?.speaker??18);
+      const hpPct=toPercent(d.route_volumes?.headphones??8);
+      if(!initialized.current){
+        initialized.current=true;lastHpVol.current=hpPct;
+        setSpeakerVolume(spPct);setHeadphoneVolume(hpPct);setSource(d.policy_source||"@DEFAULT_MONITOR@");setCompat(!!d.policy_compat);setRepoText(d.updates?.repository||"");
+      }else{
+        if(now>sliderBusyUntil.current.speaker)setSpeakerVolume(spPct);
+        if(now>sliderBusyUntil.current.headphones){
+          if(lastHpVol.current!==null&&lastHpVol.current!==hpPct){
+            try{serverAPI.toaster?.toast?.({title:"Nexus Deck",body:"🎧 Audífonos: "+hpPct+"%",duration:1800});}catch(_){}
+          }
+          lastHpVol.current=hpPct;
+          setHeadphoneVolume(hpPct);
+        }
+      }
       setSelected(old=>d.devices.some(x=>x.id===old)?old:(d.policy_device||d.devices[0]?.id||""));
     }catch(e){setBackendError(String(e));}finally{refreshing.current=false;}};
     R.useEffect(()=>{refresh();const timer=setInterval(refresh,1000);return()=>clearInterval(timer);},[]);
@@ -73,6 +90,8 @@
     const chooseSource=(s)=>{setSource(s);configure({source:s});};
     const changeVolume=(which,v)=>{
       v=Math.round(v);
+      sliderBusyUntil.current[which]=Date.now()+1200;
+      if(which==="headphones")lastHpVol.current=v;
       (which==="speaker"?setSpeakerVolume:setHeadphoneVolume)(v);
       const send=()=>{
         volumeQueue.current=volumeQueue.current.catch(()=>{}).then(async()=>{
@@ -92,7 +111,7 @@
     const policyHere=data.policy_device===selected||(!data.policy_device&&speaker);
     const jackLabel=data.jack_connected===true?"Audífonos conectados":data.jack_connected===false?"Sin audífonos":"Esperando estado del jack";
     const audioLabel=activeHere?(data.audio_route==="headphones"?"Audífonos activos":"Parlante activo"):(data.auto_jack&&speaker?"Audio en espera":"Audio desactivado");
-    const updates=data.updates||{current:"0.3.7",state:"unconfigured",repository:"",message:"Configura el repositorio público de GitHub."};
+    const updates=data.updates||{current:"0.3.8",state:"unconfigured",repository:"",message:"Configura el repositorio público de GitHub."};
     const updateAction=async(method,args={})=>{
       setUpdateBusy(true);setUpdateMessage("");
       try{
@@ -190,6 +209,12 @@
           mode==="battery"?hint("Verde >50%; amarillo 21–50%; rojo ≤20%. Se actualiza al cambiar de nivel (en pausa durante audio)."):null,
         mode!=="auto"&&slider("Brillo LED (%)",brightness,setBrightness,0,100,!enabled,5),
         mode==="manual"&&h(Row,null,h("div",{style:{background:swatch,borderRadius:6,height:30,border:"1px solid #8b9aa8"}})),
+        mode==="manual"&&h(Row,null,h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:6}},
+          ...[["Azul PS",[25,110,240]],["Blanco",[255,255,255]],["Rojo",[235,45,45]],["Verde",[45,210,95]],["Morado",[160,60,245]],["Apagado",[0,0,0]]].map(([name,c])=>
+            h("button",{key:name,disabled:!enabled,onClick:()=>{setRGB(c);apply("manual",c);},style:{padding:"7px 4px",fontSize:11,color:"white",background:"#293644",border:"1px solid #46596a",borderRadius:5,display:"flex",alignItems:"center",justifyContent:"center",gap:5}},
+              h("span",{style:{width:10,height:10,borderRadius:"50%",background:"rgb("+c.join(",")+")",border:"1px solid #8b9aa8",flexShrink:0}}),name)
+          )
+        )),
         ...(mode==="manual"?["Rojo","Verde","Azul"].map((label,i)=>slider(label,rgb[i],v=>setRGB(prev=>prev.map((c,j)=>j===i?Math.round(v):c)),0,255,!enabled)):[]),
         mode!=="auto"&&button("Aplicar iluminación",()=>apply(mode),!enabled),
         mode==="manual"&&button("Apagar luz",()=>{setRGB([0,0,0]);apply("manual",[0,0,0]);},!enabled)
