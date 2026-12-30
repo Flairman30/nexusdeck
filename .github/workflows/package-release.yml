@@ -5,7 +5,7 @@ on:
       tag:
         description: Existing release tag to package
         required: true
-        default: v0.3.8
+        default: v0.4.0
         type: string
 
 permissions:
@@ -24,6 +24,12 @@ jobs:
           persist-credentials: false
       - name: Install test dependencies
         run: sudo apt-get update && sudo apt-get install -y libsbc1
+      - name: Verify frontend build (@decky/api)
+        run: |
+          set -euo pipefail
+          npm ci
+          npx tsc --noEmit
+          npm run build
       - name: Run unit and UI tests
         run: |
           set -euo pipefail

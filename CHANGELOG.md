@@ -2,6 +2,10 @@
 
 Historial completo de versiones de Nexus Deck.
 
+## Versión 0.4.0 — migración a `@decky/api` moderno (`api_version: 1`) y modularización
+- **Frontend moderno (`@decky/api` + `@decky/ui`):** migrado de la API legacy (`api_version: 0`) a TypeScript ([`src/index.tsx`](src/index.tsx)) compilado con `@decky/rollup` (`api_version: 1`), usando `definePlugin`, `call` y `toaster` oficiales de Decky Loader.
+- **Modularización del backend:** protocolo HID, CRC, codificador SBC, parser de jack/atajo y limitador PCM extraídos a `nexusdeck_core/protocol.py`.
+
 ## Versión 0.3.8 — sincronización en vivo, toast de volumen y presets LED
 - **Sincronización en vivo de deslizadores:** el deslizador de audífonos y parlante se actualiza automáticamente al usar el atajo del mando sin pisar el arrastre manual.
 - **Notificación toast de volumen:** al cambiar el volumen de audífonos con *Touchpad + Arriba/Abajo*, muestra un aviso discreto (`🎧 Audífonos: XX%`) en SteamOS.
