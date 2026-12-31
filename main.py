@@ -633,6 +633,7 @@ def release_result(repository,installed,payload):
 def fetch_latest_release(repository,installed):
     # Optional HTTPS feature; importing network modules here keeps the audio
     # backend independent of SSL support in a given Decky Python runtime.
+    import ssl
     import urllib.request
     import urllib.error
     class NoUpdateRedirect(urllib.request.HTTPRedirectHandler):
@@ -641,7 +642,19 @@ def fetch_latest_release(repository,installed):
     if normalize_repository(repository)!=repository or not repository: raise ValueError('Repositorio inválido.')
     url='https://api.github.com/repos/'+repository+'/releases/latest'
     req=urllib.request.Request(url,headers={'Accept':'application/vnd.github+json','User-Agent':'NexusDeck/'+installed})
-    opener=urllib.request.build_opener(NoUpdateRedirect())
+    ctx=ssl.create_default_context()
+    for ca in ('/etc/ssl/certs/ca-certificates.crt','/etc/ssl/cert.pem'):
+        if os.path.isfile(ca):
+            try: ctx.load_verify_locations(cafile=ca)
+            except OSError: pass
+            break
+    else:
+        try:
+            import certifi
+            ctx.load_verify_locations(cafile=certifi.where())
+        except Exception:
+            pass
+    opener=urllib.request.build_opener(NoUpdateRedirect(),urllib.request.HTTPSHandler(context=ctx))
     try:
         with opener.open(req,timeout=8) as response:
             raw=response.read(1024*1024+1)
