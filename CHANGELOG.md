@@ -2,6 +2,11 @@
 
 Historial completo de versiones de Nexus Deck.
 
+## Versión 0.4.3 — Bridge con vibración + audio combinados e icono SVG nativo
+- **Nexus Bridge sin cortes al vibrar:** `bridge_output()` ahora combina el estado de audio activo (`0xa0`, `0xf0 | flags` y volumen de audífonos/parlante) dentro de cada reporte `0x11` de vibración/LED que reenvía el Bridge.
+- **Icono monocromático nativo:** reemplaza el emoji a color por un icono SVG minimalista (`currentColor`) que se integra con el estilo gris/blanco del menú de Decky.
+- **Nota de vibración:** documentada la limitación del driver `hid-playstation` en modo Bluetooth normal dentro del `README.md` y *Opciones de audio*.
+
 ## Versión 0.4.2 — rediseño moderno de la interfaz QAM y pulido profesional
 - **Interfaz moderna:** tarjeta superior con gradiente sutil, píldora `BT`/`USB` y barra de batería compacta; tarjeta de audio con porcentaje en grande a la derecha; presets LED resaltados con brillo; atajo integrado en `SliderField.description` y sección plegable *Acerca de*.
 - **Calidad de código:** TypeScript en modo estricto (`src/types.ts`), gestor unificado a `pnpm`, módulo `py_modules/nexusdeck_core/updates.py` y `README.md` bilingüe con portada y badges.

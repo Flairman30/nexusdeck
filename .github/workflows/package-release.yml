@@ -5,7 +5,7 @@ on:
       tag:
         description: Existing release tag to package
         required: true
-        default: v0.4.2
+        default: v0.4.3
         type: string
 
 permissions:

@@ -233,7 +233,7 @@ function Content() {
             ? "Audio en espera"
             : "Audio desactivado";
     const updates = data.updates || {
-        current: "0.4.2",
+        current: "0.4.3",
         state: "unconfigured",
         repository: "",
         message: "Configura el repositorio público de GitHub.",
