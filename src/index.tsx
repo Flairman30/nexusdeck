@@ -9,6 +9,14 @@ import {
   TextField,
   ToggleField,
 } from "@decky/ui";
+import type {
+  ActionResult,
+  BridgeStatus,
+  ControllerDevice,
+  SourcesResult,
+  StatusResponse,
+  UpdateStatus,
+} from "./types";
 
 const tint = "#72d6bd";
 const titleStyle: React.CSSProperties = { fontWeight: 700, color: tint };
@@ -19,7 +27,7 @@ const modes: Record<string, string> = {
   manual: "Personalizado",
   battery: "Según batería",
 };
-const LED_PRESETS: Array<[string, number[]]> = [
+const LED_PRESETS: Array<[string, [number, number, number]]> = [
   ["Azul PS", [25, 110, 240]],
   ["Blanco", [255, 255, 255]],
   ["Rojo", [235, 45, 45]],
@@ -35,7 +43,7 @@ const hint = (text: string) => (
 );
 
 function Content() {
-  const [data, setData] = useState<any>({
+  const [data, setData] = useState<StatusResponse>({
     devices: [],
     active: false,
     message: "Buscando mandos…",
@@ -51,11 +59,11 @@ function Content() {
   const initialized = useRef(false);
   const refreshing = useRef(false);
   const volumeQueue = useRef(Promise.resolve());
-  const volumeTimers = useRef<Record<string, any>>({});
+  const volumeTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const sliderBusyUntil = useRef({ speaker: 0, headphones: 0 });
   const lastHpVol = useRef<number | null>(null);
   const [strength, setStrength] = useState(35);
-  const [rgb, setRGB] = useState([25, 110, 240]);
+  const [rgb, setRGB] = useState<[number, number, number]>([25, 110, 240]);
   const [brightness, setBrightness] = useState(100);
   const [sources, setSources] = useState<string[]>([]);
   const [source, setSource] = useState("@DEFAULT_MONITOR@");
@@ -73,7 +81,7 @@ function Content() {
     if (refreshing.current) return;
     refreshing.current = true;
     try {
-      const d = await call<[], any>("status");
+      const d = await call<[], StatusResponse>("status");
       if (!Array.isArray(d?.devices)) throw new Error("Respuesta de detección inválida");
       setData(d);
       setLoaded(true);
@@ -106,7 +114,7 @@ function Content() {
         }
       }
       setSelected((old) =>
-        d.devices.some((x: any) => x.id === old) ? old : d.policy_device || d.devices[0]?.id || ""
+        d.devices.some((x: ControllerDevice) => x.id === old) ? old : d.policy_device || d.devices[0]?.id || ""
       );
     } catch (e) {
       setBackendError(String(e));
@@ -121,7 +129,7 @@ function Content() {
     return () => clearInterval(timer);
   }, []);
 
-  const device = data.devices.find((x: any) => x.id === selected);
+  const device = data.devices.find((x: ControllerDevice) => x.id === selected);
   const mode = device?.led?.mode || "auto";
 
   useEffect(() => {
@@ -131,7 +139,7 @@ function Content() {
     }
   }, [device?.key]);
 
-  const run = async (fn: () => Promise<any>, quietOnOk = false) => {
+  const run = async (fn: () => Promise<ActionResult>, quietOnOk = false) => {
     setBusy(true);
     try {
       const res = await fn();
@@ -147,7 +155,7 @@ function Content() {
   const refreshSources = async () => {
     setBusy(true);
     try {
-      const r = await call<[], any>("list_audio_sources");
+      const r = await call<[], SourcesResult>("list_audio_sources");
       setSources(r.sources || []);
       setSource((old) =>
         old === "@DEFAULT_MONITOR@" || (r.sources || []).includes(old) ? old : "@DEFAULT_MONITOR@"
@@ -160,7 +168,7 @@ function Content() {
     }
   };
 
-  const bridge = data.bridge || {
+  const bridge: BridgeStatus = data.bridge || {
     mode: "native",
     active: false,
     descriptor: false,
@@ -703,7 +711,9 @@ function Content() {
                     max={255}
                     step={1}
                     showValue={true}
-                    onChange={(v) => setRGB((prev) => prev.map((c, j) => (j === i ? Math.round(v) : c)))}
+                    onChange={(v) =>
+                      setRGB((prev) => prev.map((c, j) => (j === i ? Math.round(v) : c)) as [number, number, number])
+                    }
                     disabled={!enabled}
                   />
                 </PanelSectionRow>
