@@ -2,6 +2,12 @@
 
 Historial completo de versiones de Nexus Deck.
 
+## Versión 0.4.1 — fix SSL de GitHub, Xbox One S y preparación Decky Store
+- **Fix SSL de actualizaciones en SteamOS:** carga el bundle de certificados del sistema (`/etc/ssl/certs/ca-certificates.crt` / `certifi`) en `fetch_latest_release()` para que *Buscar actualización* funcione dentro del runtime de Decky Loader.
+- **Detección de Xbox One S / Series / Elite 2:** muestra nombre, tipo de conexión y porcentaje de batería (Bluetooth y USB) sin interferir con el audio del DS4 V2.
+- **Donaciones Ko-fi:** enlace en `.github/FUNDING.yml`, `README.md` y botón `☕ Apoyar en Ko-fi` en el panel.
+- **Decky Store:** módulos Python movidos a `py_modules/nexusdeck_core/`, `pnpm-lock.yaml` y portada `assets/cover.jpg` en `plugin.json`.
+
 ## Versión 0.4.0 — migración a `@decky/api` moderno (`api_version: 1`) y modularización
 - **Frontend moderno (`@decky/api` + `@decky/ui`):** migrado de la API legacy (`api_version: 0`) a TypeScript ([`src/index.tsx`](src/index.tsx)) compilado con `@decky/rollup` (`api_version: 1`), usando `definePlugin`, `call` y `toaster` oficiales de Decky Loader.
 - **Modularización del backend:** protocolo HID, CRC, codificador SBC, parser de jack/atajo y limitador PCM extraídos a `nexusdeck_core/protocol.py`.
