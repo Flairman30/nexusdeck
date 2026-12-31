@@ -2,6 +2,10 @@
 
 Historial completo de versiones de Nexus Deck.
 
+## Versión 0.4.2 — rediseño moderno de la interfaz QAM y pulido profesional
+- **Interfaz moderna:** tarjeta superior con gradiente sutil, píldora `BT`/`USB` y barra de batería compacta; tarjeta de audio con porcentaje en grande a la derecha; presets LED resaltados con brillo; atajo integrado en `SliderField.description` y sección plegable *Acerca de*.
+- **Calidad de código:** TypeScript en modo estricto (`src/types.ts`), gestor unificado a `pnpm`, módulo `py_modules/nexusdeck_core/updates.py` y `README.md` bilingüe con portada y badges.
+
 ## Versión 0.4.1 — fix SSL de GitHub, Xbox One S y preparación Decky Store
 - **Fix SSL de actualizaciones en SteamOS:** carga el bundle de certificados del sistema (`/etc/ssl/certs/ca-certificates.crt` / `certifi`) en `fetch_latest_release()` para que *Buscar actualización* funcione dentro del runtime de Decky Loader.
 - **Detección de Xbox One S / Series / Elite 2:** muestra nombre, tipo de conexión y porcentaje de batería (Bluetooth y USB) sin interferir con el audio del DS4 V2.
