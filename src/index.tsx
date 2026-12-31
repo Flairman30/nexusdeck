@@ -56,6 +56,7 @@ function Content() {
   const [bridgeOpen, setBridgeOpen] = useState(false);
   const [ledOpen, setLedOpen] = useState(false);
   const [effectsOpen, setEffectsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const initialized = useRef(false);
   const refreshing = useRef(false);
   const volumeQueue = useRef(Promise.resolve());
@@ -315,43 +316,80 @@ function Content() {
 
   return (
     <div>
-      <PanelSection title={`Nexus Deck · ${updates.current}`}>
+      <PanelSection title={`Nexus Deck · v${updates.current}`}>
         <PanelSectionRow>
-          <div style={{ borderRadius: 8, padding: 12, background: "#1a2f39" }}>
-            <div style={titleStyle}>
-              {backendError
-                ? "Error de conexión con el plugin"
-                : !loaded
-                ? "Detectando mandos…"
-                : device
-                ? device.name
-                : "Sin mando conectado"}
+          <div
+            style={{
+              borderRadius: 10,
+              padding: "11px 12px",
+              background: "linear-gradient(135deg, #162632 0%, #1d3540 100%)",
+              border: "1px solid rgba(114, 214, 189, 0.22)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <div style={{ ...titleStyle, fontSize: 14 }}>
+                {backendError
+                  ? "Error de conexión"
+                  : !loaded
+                  ? "Detectando mandos…"
+                  : device
+                  ? device.name
+                  : "Sin mando conectado"}
+              </div>
+              {device && (
+                <span
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    padding: "2px 7px",
+                    borderRadius: 999,
+                    background: "rgba(114, 214, 189, 0.16)",
+                    color: tint,
+                    letterSpacing: "0.04em",
+                    flexShrink: 0,
+                  }}
+                >
+                  {device.transport === "Bluetooth" ? "BT" : "USB"}
+                </span>
+              )}
             </div>
-            <div style={{ fontSize: 12, marginTop: 5, color: "#c8d5de" }}>
-              {backendError
-                ? backendError
-                : !loaded
-                ? "Esperando respuesta de Decky."
-                : device
-                ? `${device.transport} · ${device.writable ? "HID disponible" : "Sin permiso HID"}`
-                : "Conecta un mando PlayStation desde SteamOS."}
-            </div>
-            {device && (
-              <div style={{ color, fontWeight: 700, marginTop: 8 }}>
-                {battery == null
-                  ? "Batería no disponible"
-                  : `${battery}% · ${device.charging === "Charging" ? "Cargando" : "Batería"}`}
+            {(backendError || !loaded || !device || !device.writable) && (
+              <div style={{ fontSize: 11, marginTop: 4, color: "#b6c7d4" }}>
+                {backendError
+                  ? backendError
+                  : !loaded
+                  ? "Esperando respuesta de Decky…"
+                  : !device
+                  ? "Conecta un mando PlayStation o Xbox desde SteamOS."
+                  : "Solo lectura · batería disponible"}
               </div>
             )}
-            {device && battery != null && (
-              <div style={{ height: 5, background: "#38495a", borderRadius: 4, marginTop: 5 }}>
-                <div style={{ height: 5, width: `${battery}%`, background: color, borderRadius: 4 }} />
+            {device && (
+              <div style={{ marginTop: 8 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    fontSize: 11,
+                    color,
+                    fontWeight: 600,
+                  }}
+                >
+                  <span>{device.charging === "Charging" ? "⚡ Cargando" : "Batería"}</span>
+                  <span>{battery == null ? "N/D" : `${battery}%`}</span>
+                </div>
+                {battery != null && (
+                  <div style={{ height: 5, background: "rgba(255,255,255,0.12)", borderRadius: 999, marginTop: 4, overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: `${battery}%`, background: color, borderRadius: 999 }} />
+                  </div>
+                )}
               </div>
             )}
           </div>
         </PanelSectionRow>
         {data.devices.length > 1 &&
-          data.devices.map((d: any) => (
+          data.devices.map((d: ControllerDevice) => (
             <PanelSectionRow key={d.id}>
               <ButtonItem layout="below" onClick={() => selectDevice(d)} disabled={busy || data.active}>
                 {(selected === d.id ? "✓ " : "") + d.name + " · " + d.transport}
@@ -360,8 +398,18 @@ function Content() {
           ))}
         {updates.state === "available" && (
           <PanelSectionRow>
-            <div style={{ borderRadius: 6, padding: 9, background: "#183b35", color: tint, fontWeight: 700 }}>
-              ★ Actualización disponible · {updates.latest}
+            <div
+              style={{
+                borderRadius: 8,
+                padding: "8px 10px",
+                background: "rgba(24, 59, 53, 0.9)",
+                border: "1px solid rgba(114, 214, 189, 0.35)",
+                color: tint,
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              ★ Nueva versión disponible · v{updates.latest}
             </div>
           </PanelSectionRow>
         )}
@@ -384,14 +432,35 @@ function Content() {
 
       <PanelSection title="Audio del mando">
         <PanelSectionRow>
-          <div style={{ padding: 12, background: activeHere ? "#183b35" : "#25323e", borderRadius: 8 }}>
-            <div style={{ color: activeHere ? tint : "#dce6ef", fontWeight: 700 }}>{audioLabel}</div>
-            <div style={{ fontSize: 12, marginTop: 4, color: "#bdcdd9" }}>
-              {policyHere && data.auto_jack ? jackLabel : "Audio por Bluetooth"}
+          <div
+            style={{
+              padding: "10px 12px",
+              background: activeHere
+                ? "linear-gradient(135deg, #163832 0%, #1b463d 100%)"
+                : "rgba(37, 50, 62, 0.85)",
+              border: activeHere ? "1px solid rgba(114, 214, 189, 0.32)" : "1px solid rgba(255,255,255,0.08)",
+              borderRadius: 10,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+            }}
+          >
+            <div>
+              <div style={{ color: activeHere ? tint : "#dce6ef", fontWeight: 700, fontSize: 13 }}>
+                {activeHere
+                  ? data.audio_route === "headphones"
+                    ? "🎧 Audífonos activos"
+                    : "🔊 Parlante activo"
+                  : audioLabel}
+              </div>
+              <div style={{ fontSize: 11, marginTop: 3, color: "#b6c7d4" }}>
+                {policyHere && data.auto_jack ? jackLabel : "Audio por Bluetooth"}
+              </div>
             </div>
             {activeHere && (
-              <div style={{ fontSize: 12, marginTop: 4 }}>
-                {toPercent(data.audio_volume)}% · salida actual
+              <div style={{ fontSize: 18, fontWeight: 700, color: tint, flexShrink: 0 }}>
+                {toPercent(data.audio_volume)}%
               </div>
             )}
           </div>
@@ -425,6 +494,7 @@ function Content() {
         <PanelSectionRow>
           <SliderField
             label={"Volumen audífonos (%)" + (activeHere && data.audio_route === "headphones" ? " · activo" : "")}
+            description="Atajo en mando: Touchpad + Arriba/Abajo (±5%)"
             value={headphoneVolume}
             min={0}
             max={100}
@@ -434,7 +504,6 @@ function Content() {
             disabled={busy || !speaker}
           />
         </PanelSectionRow>
-        {hint("Atajo en mando: Touchpad + Arriba/Abajo (±5%).")}
         {headphoneVolume > 75 && hint("Volumen alto: reduce antes de conectar los audífonos.")}
         <PanelSectionRow>
           <SliderField
@@ -664,40 +733,46 @@ function Content() {
             {mode === "manual" && (
               <PanelSectionRow>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
-                  {LED_PRESETS.map(([name, c]) => (
-                    <button
-                      key={name}
-                      disabled={!enabled}
-                      onClick={() => {
-                        setRGB(c);
-                        apply("manual", c);
-                      }}
-                      style={{
-                        padding: "7px 4px",
-                        fontSize: 11,
-                        color: "white",
-                        background: "#293644",
-                        border: "1px solid #46596a",
-                        borderRadius: 5,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 5,
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 10,
-                          height: 10,
-                          borderRadius: "50%",
-                          background: `rgb(${c.join(",")})`,
-                          border: "1px solid #8b9aa8",
-                          flexShrink: 0,
+                  {LED_PRESETS.map(([name, c]) => {
+                    const active = rgb[0] === c[0] && rgb[1] === c[1] && rgb[2] === c[2];
+                    const cssColor = `rgb(${c.join(",")})`;
+                    return (
+                      <button
+                        key={name}
+                        disabled={!enabled}
+                        onClick={() => {
+                          setRGB(c);
+                          apply("manual", c);
                         }}
-                      />
-                      {name}
-                    </button>
-                  ))}
+                        style={{
+                          padding: "7px 4px",
+                          fontSize: 11,
+                          fontWeight: active ? 700 : 500,
+                          color: active ? tint : "white",
+                          background: active ? "rgba(114, 214, 189, 0.14)" : "#23313d",
+                          border: active ? `1px solid ${tint}` : "1px solid #3c4f5f",
+                          borderRadius: 7,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 5,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 10,
+                            height: 10,
+                            borderRadius: "50%",
+                            background: cssColor,
+                            boxShadow: c[0] || c[1] || c[2] ? `0 0 6px ${cssColor}` : "none",
+                            border: "1px solid rgba(255,255,255,0.45)",
+                            flexShrink: 0,
+                          }}
+                        />
+                        {name}
+                      </button>
+                    );
+                  })}
                 </div>
               </PanelSectionRow>
             )}
@@ -790,94 +865,103 @@ function Content() {
         )}
       </PanelSection>
 
-      <PanelSection title="Actualizaciones">
-        {hint("Versión instalada: " + updates.current)}
+      <PanelSection title="Acerca de">
         <PanelSectionRow>
-          <div
-            style={{
-              color: updates.state === "available" ? tint : "#c4d4df",
-              fontSize: 13,
-              fontWeight: updates.state === "available" ? 700 : 400,
-            }}
-          >
-            {updates.message}
-          </div>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            onClick={() => updateAction(() => call("check_updates"))}
-            disabled={updateBusy || updates.state === "checking" || !updates.repository}
-          >
-            {updateBusy || updates.state === "checking" ? "Buscando…" : "Buscar actualización"}
+          <ButtonItem layout="below" onClick={() => setAboutOpen((x) => !x)}>
+            {((aboutOpen || updates.state === "available") ? "▾ " : "▸ ") +
+              `Actualizaciones y apoyo · v${updates.current}`}
           </ButtonItem>
         </PanelSectionRow>
-        {updates.state === "available" && (
-          <PanelSectionRow>
-            <ButtonItem layout="below" onClick={openRelease} disabled={updateBusy}>
-              Ver nueva versión en GitHub
-            </ButtonItem>
-          </PanelSectionRow>
-        )}
-        {updates.state === "available" && updates.release_url && (
-          <PanelSectionRow>
-            <a
-              href={updates.release_url}
-              target="_blank"
-              rel="noreferrer"
-              style={{ fontSize: 11, color: "#aacadb", overflowWrap: "anywhere" }}
-            >
-              {updates.release_url}
-            </a>
-          </PanelSectionRow>
-        )}
-        {updates.repository && hint("GitHub: " + updates.repository)}
-        {!updates.locked && (
-          <PanelSectionRow>
-            <ButtonItem layout="below" onClick={() => setRepoOpen((x) => !x)} disabled={updateBusy}>
-              {repoOpen || !updates.repository ? "▾ Repositorio GitHub" : "▸ Cambiar repositorio"}
-            </ButtonItem>
-          </PanelSectionRow>
-        )}
-        {!updates.locked && (repoOpen || !updates.repository) && (
+        {(aboutOpen || updates.state === "available") && (
           <>
             <PanelSectionRow>
-              <TextField
-                label="Propietario/repositorio"
-                value={repoText}
-                onChange={(e: any) => setRepoText(typeof e === "string" ? e : e?.target?.value || "")}
-              />
+              <div
+                style={{
+                  color: updates.state === "available" ? tint : "#c4d4df",
+                  fontSize: 12,
+                  fontWeight: updates.state === "available" ? 700 : 400,
+                }}
+              >
+                {updates.message}
+              </div>
             </PanelSectionRow>
             <PanelSectionRow>
               <ButtonItem
                 layout="below"
-                onClick={() => updateAction(() => call("configure_updates", repoText), true)}
-                disabled={updateBusy || !repoText.trim()}
+                onClick={() => updateAction(() => call("check_updates"))}
+                disabled={updateBusy || updates.state === "checking" || !updates.repository}
               >
-                Guardar repositorio
+                {updateBusy || updates.state === "checking" ? "Buscando…" : "Buscar actualización"}
+              </ButtonItem>
+            </PanelSectionRow>
+            {updates.state === "available" && (
+              <PanelSectionRow>
+                <ButtonItem layout="below" onClick={openRelease} disabled={updateBusy}>
+                  Ver nueva versión en GitHub
+                </ButtonItem>
+              </PanelSectionRow>
+            )}
+            {updates.state === "available" && updates.release_url && (
+              <PanelSectionRow>
+                <a
+                  href={updates.release_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ fontSize: 11, color: "#aacadb", overflowWrap: "anywhere" }}
+                >
+                  {updates.release_url}
+                </a>
+              </PanelSectionRow>
+            )}
+            {updates.repository && hint("GitHub: " + updates.repository)}
+            {!updates.locked && (
+              <PanelSectionRow>
+                <ButtonItem layout="below" onClick={() => setRepoOpen((x) => !x)} disabled={updateBusy}>
+                  {repoOpen || !updates.repository ? "▾ Repositorio GitHub" : "▸ Cambiar repositorio"}
+                </ButtonItem>
+              </PanelSectionRow>
+            )}
+            {!updates.locked && (repoOpen || !updates.repository) && (
+              <>
+                <PanelSectionRow>
+                  <TextField
+                    label="Propietario/repositorio"
+                    value={repoText}
+                    onChange={(e: any) => setRepoText(typeof e === "string" ? e : e?.target?.value || "")}
+                  />
+                </PanelSectionRow>
+                <PanelSectionRow>
+                  <ButtonItem
+                    layout="below"
+                    onClick={() => updateAction(() => call("configure_updates", repoText), true)}
+                    disabled={updateBusy || !repoText.trim()}
+                  >
+                    Guardar repositorio
+                  </ButtonItem>
+                </PanelSectionRow>
+              </>
+            )}
+            {updateMessage && updateMessage !== updates.message && hint(updateMessage)}
+            <PanelSectionRow>
+              <ButtonItem
+                layout="below"
+                onClick={() => {
+                  const url = "https://ko-fi.com/flairman91";
+                  try {
+                    const w = window as any;
+                    if (w.SteamClient?.System?.OpenInYourBrowser) {
+                      w.SteamClient.System.OpenInYourBrowser(url);
+                    } else {
+                      window.open?.(url, "_blank", "noopener,noreferrer");
+                    }
+                  } catch (_) {}
+                }}
+              >
+                ☕ Apoyar en Ko-fi
               </ButtonItem>
             </PanelSectionRow>
           </>
         )}
-        {updateMessage && updateMessage !== updates.message && hint(updateMessage)}
-        <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            onClick={() => {
-              const url = "https://ko-fi.com/flairman91";
-              try {
-                const w = window as any;
-                if (w.SteamClient?.System?.OpenInYourBrowser) {
-                  w.SteamClient.System.OpenInYourBrowser(url);
-                } else {
-                  window.open?.(url, "_blank", "noopener,noreferrer");
-                }
-              } catch (_) {}
-            }}
-          >
-            ☕ Apoyar en Ko-fi
-          </ButtonItem>
-        </PanelSectionRow>
       </PanelSection>
     </div>
   );

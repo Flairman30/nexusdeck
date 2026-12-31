@@ -59,6 +59,7 @@ function Content() {
     const [bridgeOpen, setBridgeOpen] = SP_REACT.useState(false);
     const [ledOpen, setLedOpen] = SP_REACT.useState(false);
     const [effectsOpen, setEffectsOpen] = SP_REACT.useState(false);
+    const [aboutOpen, setAboutOpen] = SP_REACT.useState(false);
     const initialized = SP_REACT.useRef(false);
     const refreshing = SP_REACT.useRef(false);
     const volumeQueue = SP_REACT.useRef(Promise.resolve());
@@ -278,34 +279,66 @@ function Content() {
     const color = battery == null ? "#8192a4" : battery <= 20 ? "#ff7777" : battery <= 50 ? "#eeb65a" : "#6ad99a";
     const swatch = `rgb(${rgb.map((c) => Math.round((c * brightness) / 100)).join(",")})`;
     return (SP_REACT.createElement("div", null,
-        SP_REACT.createElement(DFL.PanelSection, { title: `Nexus Deck · ${updates.current}` },
+        SP_REACT.createElement(DFL.PanelSection, { title: `Nexus Deck · v${updates.current}` },
             SP_REACT.createElement(DFL.PanelSectionRow, null,
-                SP_REACT.createElement("div", { style: { borderRadius: 8, padding: 12, background: "#1a2f39" } },
-                    SP_REACT.createElement("div", { style: titleStyle }, backendError
-                        ? "Error de conexión con el plugin"
-                        : !loaded
-                            ? "Detectando mandos…"
-                            : device
-                                ? device.name
-                                : "Sin mando conectado"),
-                    SP_REACT.createElement("div", { style: { fontSize: 12, marginTop: 5, color: "#c8d5de" } }, backendError
+                SP_REACT.createElement("div", { style: {
+                        borderRadius: 10,
+                        padding: "11px 12px",
+                        background: "linear-gradient(135deg, #162632 0%, #1d3540 100%)",
+                        border: "1px solid rgba(114, 214, 189, 0.22)",
+                    } },
+                    SP_REACT.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 } },
+                        SP_REACT.createElement("div", { style: { ...titleStyle, fontSize: 14 } }, backendError
+                            ? "Error de conexión"
+                            : !loaded
+                                ? "Detectando mandos…"
+                                : device
+                                    ? device.name
+                                    : "Sin mando conectado"),
+                        device && (SP_REACT.createElement("span", { style: {
+                                fontSize: 10,
+                                fontWeight: 700,
+                                padding: "2px 7px",
+                                borderRadius: 999,
+                                background: "rgba(114, 214, 189, 0.16)",
+                                color: tint,
+                                letterSpacing: "0.04em",
+                                flexShrink: 0,
+                            } }, device.transport === "Bluetooth" ? "BT" : "USB"))),
+                    (backendError || !loaded || !device || !device.writable) && (SP_REACT.createElement("div", { style: { fontSize: 11, marginTop: 4, color: "#b6c7d4" } }, backendError
                         ? backendError
                         : !loaded
-                            ? "Esperando respuesta de Decky."
-                            : device
-                                ? `${device.transport} · ${device.writable ? "HID disponible" : "Sin permiso HID"}`
-                                : "Conecta un mando PlayStation desde SteamOS."),
-                    device && (SP_REACT.createElement("div", { style: { color, fontWeight: 700, marginTop: 8 } }, battery == null
-                        ? "Batería no disponible"
-                        : `${battery}% · ${device.charging === "Charging" ? "Cargando" : "Batería"}`)),
-                    device && battery != null && (SP_REACT.createElement("div", { style: { height: 5, background: "#38495a", borderRadius: 4, marginTop: 5 } },
-                        SP_REACT.createElement("div", { style: { height: 5, width: `${battery}%`, background: color, borderRadius: 4 } }))))),
+                            ? "Esperando respuesta de Decky…"
+                            : !device
+                                ? "Conecta un mando PlayStation o Xbox desde SteamOS."
+                                : "Solo lectura · batería disponible")),
+                    device && (SP_REACT.createElement("div", { style: { marginTop: 8 } },
+                        SP_REACT.createElement("div", { style: {
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                fontSize: 11,
+                                color,
+                                fontWeight: 600,
+                            } },
+                            SP_REACT.createElement("span", null, device.charging === "Charging" ? "⚡ Cargando" : "Batería"),
+                            SP_REACT.createElement("span", null, battery == null ? "N/D" : `${battery}%`)),
+                        battery != null && (SP_REACT.createElement("div", { style: { height: 5, background: "rgba(255,255,255,0.12)", borderRadius: 999, marginTop: 4, overflow: "hidden" } },
+                            SP_REACT.createElement("div", { style: { height: "100%", width: `${battery}%`, background: color, borderRadius: 999 } }))))))),
             data.devices.length > 1 &&
                 data.devices.map((d) => (SP_REACT.createElement(DFL.PanelSectionRow, { key: d.id },
                     SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => selectDevice(d), disabled: busy || data.active }, (selected === d.id ? "✓ " : "") + d.name + " · " + d.transport)))),
             updates.state === "available" && (SP_REACT.createElement(DFL.PanelSectionRow, null,
-                SP_REACT.createElement("div", { style: { borderRadius: 6, padding: 9, background: "#183b35", color: tint, fontWeight: 700 } },
-                    "\u2605 Actualizaci\u00F3n disponible \u00B7 ",
+                SP_REACT.createElement("div", { style: {
+                        borderRadius: 8,
+                        padding: "8px 10px",
+                        background: "rgba(24, 59, 53, 0.9)",
+                        border: "1px solid rgba(114, 214, 189, 0.35)",
+                        color: tint,
+                        fontSize: 12,
+                        fontWeight: 700,
+                    } },
+                    "\u2605 Nueva versi\u00F3n disponible \u00B7 v",
                     updates.latest))),
             !device && (SP_REACT.createElement(DFL.PanelSectionRow, null,
                 SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: refresh, disabled: busy }, "Actualizar mandos"))),
@@ -314,12 +347,28 @@ function Content() {
             !device && message && hint(message)),
         SP_REACT.createElement(DFL.PanelSection, { title: "Audio del mando" },
             SP_REACT.createElement(DFL.PanelSectionRow, null,
-                SP_REACT.createElement("div", { style: { padding: 12, background: activeHere ? "#183b35" : "#25323e", borderRadius: 8 } },
-                    SP_REACT.createElement("div", { style: { color: activeHere ? tint : "#dce6ef", fontWeight: 700 } }, audioLabel),
-                    SP_REACT.createElement("div", { style: { fontSize: 12, marginTop: 4, color: "#bdcdd9" } }, policyHere && data.auto_jack ? jackLabel : "Audio por Bluetooth"),
-                    activeHere && (SP_REACT.createElement("div", { style: { fontSize: 12, marginTop: 4 } },
+                SP_REACT.createElement("div", { style: {
+                        padding: "10px 12px",
+                        background: activeHere
+                            ? "linear-gradient(135deg, #163832 0%, #1b463d 100%)"
+                            : "rgba(37, 50, 62, 0.85)",
+                        border: activeHere ? "1px solid rgba(114, 214, 189, 0.32)" : "1px solid rgba(255,255,255,0.08)",
+                        borderRadius: 10,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 10,
+                    } },
+                    SP_REACT.createElement("div", null,
+                        SP_REACT.createElement("div", { style: { color: activeHere ? tint : "#dce6ef", fontWeight: 700, fontSize: 13 } }, activeHere
+                            ? data.audio_route === "headphones"
+                                ? "🎧 Audífonos activos"
+                                : "🔊 Parlante activo"
+                            : audioLabel),
+                        SP_REACT.createElement("div", { style: { fontSize: 11, marginTop: 3, color: "#b6c7d4" } }, policyHere && data.auto_jack ? jackLabel : "Audio por Bluetooth")),
+                    activeHere && (SP_REACT.createElement("div", { style: { fontSize: 18, fontWeight: 700, color: tint, flexShrink: 0 } },
                         toPercent(data.audio_volume),
-                        "% \u00B7 salida actual")))),
+                        "%")))),
             SP_REACT.createElement(DFL.PanelSectionRow, null,
                 SP_REACT.createElement(DFL.ToggleField, { label: "Aud\u00EDfonos autom\u00E1ticos", checked: !!data.auto_jack, onChange: (v) => configure({ device: selected, auto_jack: v }), disabled: busy || !speaker || !device?.writable || !policyHere })),
             SP_REACT.createElement(DFL.PanelSectionRow, null,
@@ -327,8 +376,7 @@ function Content() {
             !bridge.active && (SP_REACT.createElement(DFL.PanelSectionRow, null,
                 SP_REACT.createElement(DFL.ToggleField, { label: "Parlante del mando", checked: !!data.speaker_on, onChange: (v) => configure({ device: selected, speaker_on: v }), disabled: busy || !speaker || !device?.writable || !policyHere }))),
             SP_REACT.createElement(DFL.PanelSectionRow, null,
-                SP_REACT.createElement(DFL.SliderField, { label: "Volumen audífonos (%)" + (activeHere && data.audio_route === "headphones" ? " · activo" : ""), value: headphoneVolume, min: 0, max: 100, step: 1, showValue: true, onChange: (v) => changeVolume("headphones", v), disabled: busy || !speaker })),
-            hint("Atajo en mando: Touchpad + Arriba/Abajo (±5%)."),
+                SP_REACT.createElement(DFL.SliderField, { label: "Volumen audífonos (%)" + (activeHere && data.audio_route === "headphones" ? " · activo" : ""), description: "Atajo en mando: Touchpad + Arriba/Abajo (\u00B15%)", value: headphoneVolume, min: 0, max: 100, step: 1, showValue: true, onChange: (v) => changeVolume("headphones", v), disabled: busy || !speaker })),
             headphoneVolume > 75 && hint("Volumen alto: reduce antes de conectar los audífonos."),
             SP_REACT.createElement(DFL.PanelSectionRow, null,
                 SP_REACT.createElement(DFL.SliderField, { label: "Volumen parlante (%)" + (activeHere && data.audio_route === "speaker" ? " · activo" : ""), value: speakerVolume, min: 0, max: 100, step: 1, showValue: true, onChange: (v) => changeVolume("speaker", v), disabled: busy || !speaker })),
@@ -416,30 +464,36 @@ function Content() {
                 mode === "manual" && (SP_REACT.createElement(DFL.PanelSectionRow, null,
                     SP_REACT.createElement("div", { style: { background: swatch, borderRadius: 6, height: 30, border: "1px solid #8b9aa8" } }))),
                 mode === "manual" && (SP_REACT.createElement(DFL.PanelSectionRow, null,
-                    SP_REACT.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 } }, LED_PRESETS.map(([name, c]) => (SP_REACT.createElement("button", { key: name, disabled: !enabled, onClick: () => {
-                            setRGB(c);
-                            apply("manual", c);
-                        }, style: {
-                            padding: "7px 4px",
-                            fontSize: 11,
-                            color: "white",
-                            background: "#293644",
-                            border: "1px solid #46596a",
-                            borderRadius: 5,
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 5,
-                        } },
-                        SP_REACT.createElement("span", { style: {
-                                width: 10,
-                                height: 10,
-                                borderRadius: "50%",
-                                background: `rgb(${c.join(",")})`,
-                                border: "1px solid #8b9aa8",
-                                flexShrink: 0,
-                            } }),
-                        name)))))),
+                    SP_REACT.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 } }, LED_PRESETS.map(([name, c]) => {
+                        const active = rgb[0] === c[0] && rgb[1] === c[1] && rgb[2] === c[2];
+                        const cssColor = `rgb(${c.join(",")})`;
+                        return (SP_REACT.createElement("button", { key: name, disabled: !enabled, onClick: () => {
+                                setRGB(c);
+                                apply("manual", c);
+                            }, style: {
+                                padding: "7px 4px",
+                                fontSize: 11,
+                                fontWeight: active ? 700 : 500,
+                                color: active ? tint : "white",
+                                background: active ? "rgba(114, 214, 189, 0.14)" : "#23313d",
+                                border: active ? `1px solid ${tint}` : "1px solid #3c4f5f",
+                                borderRadius: 7,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: 5,
+                            } },
+                            SP_REACT.createElement("span", { style: {
+                                    width: 10,
+                                    height: 10,
+                                    borderRadius: "50%",
+                                    background: cssColor,
+                                    boxShadow: c[0] || c[1] || c[2] ? `0 0 6px ${cssColor}` : "none",
+                                    border: "1px solid rgba(255,255,255,0.45)",
+                                    flexShrink: 0,
+                                } }),
+                            name));
+                    })))),
                 mode === "manual" &&
                     ["Rojo", "Verde", "Azul"].map((label, i) => (SP_REACT.createElement(DFL.PanelSectionRow, { key: label },
                         SP_REACT.createElement(DFL.SliderField, { label: label, value: rgb[i], min: 0, max: 255, step: 1, showValue: true, onChange: (v) => setRGB((prev) => prev.map((c, j) => (j === i ? Math.round(v) : c))), disabled: !enabled })))),
@@ -462,43 +516,46 @@ function Content() {
                     SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => effect("trigger"), disabled: !enabled || !sense || data.active }, "Probar resistencia DualSense \u00B7 3 segundos")),
                 SP_REACT.createElement(DFL.PanelSectionRow, null,
                     SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => effect("trigger", 0), disabled: !enabled || !sense || data.active }, "Liberar gatillos"))))),
-        SP_REACT.createElement(DFL.PanelSection, { title: "Actualizaciones" },
-            hint("Versión instalada: " + updates.current),
+        SP_REACT.createElement(DFL.PanelSection, { title: "Acerca de" },
             SP_REACT.createElement(DFL.PanelSectionRow, null,
-                SP_REACT.createElement("div", { style: {
-                        color: updates.state === "available" ? tint : "#c4d4df",
-                        fontSize: 13,
-                        fontWeight: updates.state === "available" ? 700 : 400,
-                    } }, updates.message)),
-            SP_REACT.createElement(DFL.PanelSectionRow, null,
-                SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => updateAction(() => call("check_updates")), disabled: updateBusy || updates.state === "checking" || !updates.repository }, updateBusy || updates.state === "checking" ? "Buscando…" : "Buscar actualización")),
-            updates.state === "available" && (SP_REACT.createElement(DFL.PanelSectionRow, null,
-                SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: openRelease, disabled: updateBusy }, "Ver nueva versi\u00F3n en GitHub"))),
-            updates.state === "available" && updates.release_url && (SP_REACT.createElement(DFL.PanelSectionRow, null,
-                SP_REACT.createElement("a", { href: updates.release_url, target: "_blank", rel: "noreferrer", style: { fontSize: 11, color: "#aacadb", overflowWrap: "anywhere" } }, updates.release_url))),
-            updates.repository && hint("GitHub: " + updates.repository),
-            !updates.locked && (SP_REACT.createElement(DFL.PanelSectionRow, null,
-                SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => setRepoOpen((x) => !x), disabled: updateBusy }, repoOpen || !updates.repository ? "▾ Repositorio GitHub" : "▸ Cambiar repositorio"))),
-            !updates.locked && (repoOpen || !updates.repository) && (SP_REACT.createElement(SP_REACT.Fragment, null,
+                SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => setAboutOpen((x) => !x) }, ((aboutOpen || updates.state === "available") ? "▾ " : "▸ ") +
+                    `Actualizaciones y apoyo · v${updates.current}`)),
+            (aboutOpen || updates.state === "available") && (SP_REACT.createElement(SP_REACT.Fragment, null,
                 SP_REACT.createElement(DFL.PanelSectionRow, null,
-                    SP_REACT.createElement(DFL.TextField, { label: "Propietario/repositorio", value: repoText, onChange: (e) => setRepoText(typeof e === "string" ? e : e?.target?.value || "") })),
+                    SP_REACT.createElement("div", { style: {
+                            color: updates.state === "available" ? tint : "#c4d4df",
+                            fontSize: 12,
+                            fontWeight: updates.state === "available" ? 700 : 400,
+                        } }, updates.message)),
                 SP_REACT.createElement(DFL.PanelSectionRow, null,
-                    SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => updateAction(() => call("configure_updates", repoText), true), disabled: updateBusy || !repoText.trim() }, "Guardar repositorio")))),
-            updateMessage && updateMessage !== updates.message && hint(updateMessage),
-            SP_REACT.createElement(DFL.PanelSectionRow, null,
-                SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => {
-                        const url = "https://ko-fi.com/flairman91";
-                        try {
-                            const w = window;
-                            if (w.SteamClient?.System?.OpenInYourBrowser) {
-                                w.SteamClient.System.OpenInYourBrowser(url);
+                    SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => updateAction(() => call("check_updates")), disabled: updateBusy || updates.state === "checking" || !updates.repository }, updateBusy || updates.state === "checking" ? "Buscando…" : "Buscar actualización")),
+                updates.state === "available" && (SP_REACT.createElement(DFL.PanelSectionRow, null,
+                    SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: openRelease, disabled: updateBusy }, "Ver nueva versi\u00F3n en GitHub"))),
+                updates.state === "available" && updates.release_url && (SP_REACT.createElement(DFL.PanelSectionRow, null,
+                    SP_REACT.createElement("a", { href: updates.release_url, target: "_blank", rel: "noreferrer", style: { fontSize: 11, color: "#aacadb", overflowWrap: "anywhere" } }, updates.release_url))),
+                updates.repository && hint("GitHub: " + updates.repository),
+                !updates.locked && (SP_REACT.createElement(DFL.PanelSectionRow, null,
+                    SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => setRepoOpen((x) => !x), disabled: updateBusy }, repoOpen || !updates.repository ? "▾ Repositorio GitHub" : "▸ Cambiar repositorio"))),
+                !updates.locked && (repoOpen || !updates.repository) && (SP_REACT.createElement(SP_REACT.Fragment, null,
+                    SP_REACT.createElement(DFL.PanelSectionRow, null,
+                        SP_REACT.createElement(DFL.TextField, { label: "Propietario/repositorio", value: repoText, onChange: (e) => setRepoText(typeof e === "string" ? e : e?.target?.value || "") })),
+                    SP_REACT.createElement(DFL.PanelSectionRow, null,
+                        SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => updateAction(() => call("configure_updates", repoText), true), disabled: updateBusy || !repoText.trim() }, "Guardar repositorio")))),
+                updateMessage && updateMessage !== updates.message && hint(updateMessage),
+                SP_REACT.createElement(DFL.PanelSectionRow, null,
+                    SP_REACT.createElement(DFL.ButtonItem, { layout: "below", onClick: () => {
+                            const url = "https://ko-fi.com/flairman91";
+                            try {
+                                const w = window;
+                                if (w.SteamClient?.System?.OpenInYourBrowser) {
+                                    w.SteamClient.System.OpenInYourBrowser(url);
+                                }
+                                else {
+                                    window.open?.(url, "_blank", "noopener,noreferrer");
+                                }
                             }
-                            else {
-                                window.open?.(url, "_blank", "noopener,noreferrer");
-                            }
-                        }
-                        catch (_) { }
-                    } }, "\u2615 Apoyar en Ko-fi")))));
+                            catch (_) { }
+                        } }, "\u2615 Apoyar en Ko-fi")))))));
 }
 var index = definePlugin(() => ({
     name: "Nexus Deck",
