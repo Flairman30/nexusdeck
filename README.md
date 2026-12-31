@@ -36,6 +36,9 @@
 - **LED y efectos:** *Control del juego*, *Personalizado* (con 6 presets en 1 toque), *Según batería*, vibración y gatillos DualSense.
 - **Nexus Bridge (experimental, DS4 V2):** puente Bluetooth → UHID virtual con salida de audio dedicada.
 
+> **Known limitation / Nota importante (vibración + audio BT):** On SteamOS, the Linux `hid-playstation` kernel driver sends `0x11` rumble reports with the audio flag cleared, which can briefly interrupt DS4 V2 Bluetooth audio during strong vibration. If you notice audio cutouts when shooting, disable **Game Rumble** in Steam Controller Settings while using controller headphones.
+> *(En SteamOS, el driver `hid-playstation` envía reportes de vibración que interrumpen brevemente el audio Bluetooth del DS4 V2. Si notas cortes al disparar, desactiva **Vibración del juego** en los ajustes del mando de Steam mientras uses audífonos en el mando).*
+
 ## Installation / Instalación
 1. Download `NexusDeck-vX.Y.Z.zip` from [Releases](https://github.com/Flairman30/nexusdeck/releases) (or use **Install Plugin from URL** in Decky Loader).
 2. In **Gaming Mode**, open Quick Access Menu (`...`) → Decky icon → Gear → **General** → enable **Developer mode**.

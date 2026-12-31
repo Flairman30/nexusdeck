@@ -542,6 +542,7 @@ function Content() {
                 ? "El Bridge captura solo su salida virtual; el jack tiene prioridad."
                 : "El audio se duplica desde SteamOS. El parlante solo se activa si lo habilitas; los audífonos tienen prioridad."
             )}
+            {hint("Nota: si el audio se corta al vibrar (disparos), desactiva Vibración del juego en Steam mientras usas audífonos en el mando.")}
             {hint("Fuente: " + (source === "@DEFAULT_MONITOR@" ? "Salida predeterminada" : source))}
             <PanelSectionRow>
               <ButtonItem layout="below" onClick={refreshSources} disabled={busy || data.active}>
