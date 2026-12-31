@@ -53,5 +53,18 @@ class Detection(unittest.TestCase):
                     self.assertIn('Sony: 0',(await p.diagnostics())['message'])
             finally: await p._unload()
         asyncio.run(run())
+    def test_detects_xbox_one_s_bluetooth_and_battery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            node=pathlib.Path(tmp)/'hidraw9'
+            (node/'device').mkdir(parents=True)
+            (node/'device'/'uevent').write_text('HID_ID=0005:0000045E:000002FD\nHID_NAME=Xbox Wireless Controller\n')
+            with patch.object(main.glob,'glob',side_effect=lambda pattern: [str(node)] if pattern=='/sys/class/hidraw/hidraw*' else []), patch.object(main,'read_battery',return_value=(80,'Discharging')), patch.object(main.os,'access',return_value=True):
+                devices=main.scan()
+                self.assertEqual(len(devices),1)
+                self.assertEqual(devices[0]['name'],'Xbox One S')
+                self.assertEqual(devices[0]['transport'],'Bluetooth')
+                self.assertEqual(devices[0]['battery'],80)
+                self.assertFalse(devices[0]['speaker'])
+                self.assertFalse(devices[0]['writable'])
 
 if __name__=='__main__': unittest.main()

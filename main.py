@@ -47,6 +47,7 @@ from nexusdeck_core.protocol import (
 )
 
 SONY = {0x05c4: 'DualShock 4 V1', 0x09cc: 'DualShock 4 V2', 0x0ce6: 'DualSense', 0x0df2: 'DualSense Edge'}
+XBOX = {0x02e0: 'Xbox One S', 0x02fd: 'Xbox One S', 0x02ea: 'Xbox One S', 0x0b12: 'Xbox Series X|S', 0x0b13: 'Xbox Series X|S', 0x0b20: 'Xbox One S', 0x0b22: 'Xbox Elite 2'}
 
 def read_battery(hid_path, supplies=None):
     """Only accept a power_supply belonging to the selected HID device."""
@@ -123,7 +124,13 @@ def scan(diagnostics=None):
         if info is None: continue
         identified+=1
         bus,vendor,product=info
-        if vendor!=0x054c or product not in SONY or bus not in (3,5): continue
+        if bus not in (3,5): continue
+        if vendor==0x054c and product in SONY:
+            ctrl_name=SONY[product]
+        elif vendor==0x045e and product in XBOX:
+            ctrl_name=XBOX[product]
+        else:
+            continue
         # Core identity and detection are independent of all optional readings.
         # Process-local hash avoids exposing controller addresses and works even
         # if an embedded Decky Python lacks optional hashlib extensions.
@@ -138,8 +145,9 @@ def scan(diagnostics=None):
         battery,charging=None,'Unknown'
         try: battery,charging=read_battery(hid)
         except Exception: pass  # optional feature; never drop an identified controller
-        devices.append(dict(id=path,key=identity,name=SONY[product],transport='Bluetooth' if bus==5 else 'USB',
-                            pid=product,writable=os.access(path,os.W_OK),speaker=bus==5 and product==0x09cc,
+        devices.append(dict(id=path,key=identity,name=ctrl_name,transport='Bluetooth' if bus==5 else 'USB',
+                            pid=product,writable=os.access(path,os.W_OK) if vendor==0x054c else False,
+                            speaker=vendor==0x054c and bus==5 and product==0x09cc,
                             battery=battery,charging=charging))
     if diagnostics is not None:
         diagnostics.update(nodes=len(nodes), dev_nodes=len(dev_paths), identified=identified, sony=len(devices), bridge_hidden=bridge_hidden)
