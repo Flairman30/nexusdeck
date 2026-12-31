@@ -615,10 +615,17 @@ def bridge_input(report):
     # USB holds only three touch samples; never advertise a fourth.
     return b'\x01'+report[3:35]+bytes((min(report[35],3),))+report[36:63]+bytes(3)
 
-def bridge_output(report):
+def bridge_output(report, audio_state=None):
     if len(report)!=32 or report[0]!=5 or not report[1]&7: return None
     bt=bytearray(78)
-    bt[:4]=bytes((0x11,0xc0,0,report[1]&7))
+    flags=report[1]&7
+    if audio_state:
+        route,volume=audio_state
+        bt[:4]=bytes((0x11,0xc0,0xa0,0xf0|flags))
+        if route=='headphones': bt[21]=bt[22]=safe_volume('headphones',volume)
+        elif route=='speaker': bt[24]=safe_volume('speaker',volume)
+    else:
+        bt[:4]=bytes((0x11,0xc0,0,flags))
     bt[6:13]=report[4:11]
     return crc_packet(bt)
 
@@ -657,9 +664,10 @@ def capture_usb_descriptor(path):
     raise ValueError('Conecta un DualShock 4 V2 con un cable USB de datos.')
 
 class BridgeSession:
-    def __init__(self,device,rd):
+    def __init__(self,device,rd,audio_state_reader=None):
         self.device=device.copy()
         self.rd=rd
+        self.audio_state_reader=audio_state_reader
         self.stop=threading.Event()
         self.ready=threading.Event()
         self.error=''
@@ -697,7 +705,8 @@ class BridgeSession:
         return result
 
     def send_output(self,report):
-        packet=bridge_output(report)
+        audio_state=self.audio_state_reader() if self.audio_state_reader else None
+        packet=bridge_output(report,audio_state)
         if packet: write_with_timeout(self.hid,packet,0.02)
 
     def handle(self,ev):
@@ -1020,7 +1029,7 @@ class Backend:
         try:
             rd=bridge_descriptor(self.bridge_rd)
             if not os.access('/dev/uhid',os.R_OK|os.W_OK): raise OSError('Sin acceso a /dev/uhid.')
-            self.bridge_session=BridgeSession(d,rd)
+            self.bridge_session=BridgeSession(d,rd,audio_state_reader=lambda:(self.audio_route,self.audio_volume) if (self.task and not self.task.done() and self.audio_route in ('speaker','headphones')) else None)
             self.bridge_task=asyncio.create_task(asyncio.to_thread(self.bridge_session.run))
             self.bridge_message='Iniciando Bridge…'
         except (OSError,ValueError) as e:

@@ -562,7 +562,12 @@ var index = definePlugin(() => ({
     name: "Nexus Deck",
     titleView: SP_REACT.createElement("span", { style: titleStyle }, "Nexus Deck"),
     content: SP_REACT.createElement(Content, null),
-    icon: SP_REACT.createElement("span", { style: { fontSize: 20 } }, "\uD83C\uDFAE"),
+    icon: (SP_REACT.createElement("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.9", strokeLinecap: "round", strokeLinejoin: "round" },
+        SP_REACT.createElement("rect", { x: "2", y: "6", width: "20", height: "12", rx: "5" }),
+        SP_REACT.createElement("path", { d: "M6 12h4M8 10v4" }),
+        SP_REACT.createElement("circle", { cx: "15.5", cy: "11", r: "1", fill: "currentColor", stroke: "none" }),
+        SP_REACT.createElement("circle", { cx: "17.5", cy: "13", r: "1", fill: "currentColor", stroke: "none" }),
+        SP_REACT.createElement("path", { d: "M9.5 3.5a3.5 3.5 0 0 1 5 0" }))),
     onDismount() { },
 }));
 

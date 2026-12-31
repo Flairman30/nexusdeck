@@ -972,6 +972,14 @@ export default definePlugin(() => ({
   name: "Nexus Deck",
   titleView: <span style={titleStyle}>Nexus Deck</span>,
   content: <Content />,
-  icon: <span style={{ fontSize: 20 }}>🎮</span>,
+  icon: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="6" width="20" height="12" rx="5" />
+      <path d="M6 12h4M8 10v4" />
+      <circle cx="15.5" cy="11" r="1" fill="currentColor" stroke="none" />
+      <circle cx="17.5" cy="13" r="1" fill="currentColor" stroke="none" />
+      <path d="M9.5 3.5a3.5 3.5 0 0 1 5 0" />
+    </svg>
+  ),
   onDismount() {},
 }));

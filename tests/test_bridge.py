@@ -99,5 +99,16 @@ class BridgeTests(unittest.TestCase):
                     self.assertEqual(calls[-1][3:6],('nexus_deck_bridge_test.monitor',False,'headphones'))
                 finally:await b._unload()
         with tempfile.TemporaryDirectory() as tmp:asyncio.run(run(pathlib.Path(tmp)/'audio.json'))
+    def test_bridge_output_preserves_audio_during_rumble(self):
+        usb = bytearray(32)
+        usb[0], usb[1] = 5, 3  # rumble + LED
+        usb[4:11] = bytes((200, 120, 25, 110, 240, 0, 0))
+        hp = main.bridge_output(bytes(usb), ('headphones', 32))
+        self.assertEqual(hp[:4], bytes((0x11, 0xc0, 0xa0, 0xf3)))
+        self.assertEqual(hp[6:13], bytes((200, 120, 25, 110, 240, 0, 0)))
+        self.assertEqual(hp[21:25], bytes((32, 32, 0, 0)))
+        sp = main.bridge_output(bytes(usb), ('speaker', 40))
+        self.assertEqual(sp[:4], bytes((0x11, 0xc0, 0xa0, 0xf3)))
+        self.assertEqual(sp[21:25], bytes((0, 0, 0, 40)))
 
 if __name__=='__main__':unittest.main()
